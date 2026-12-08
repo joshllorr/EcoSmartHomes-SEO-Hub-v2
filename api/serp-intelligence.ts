@@ -7,12 +7,24 @@ export default async function handler(
   try {
     // Proxy to Worker or internal logic
     const workerUrl = process.env.WORKER_URL;
-    const keyword = req.query.keyword || req.body?.keyword || 'default';
+    const keyword = req.query?.keyword || req.body?.keyword || 'default';
+
+    if (!workerUrl) {
+      return res.status(200).json({
+        ok: true,
+        source: 'serp-intelligence',
+        keyword,
+        worker: null,
+        mode: 'standalone',
+        data: null,
+        message: 'WORKER_URL not configured. Standalone endpoint ready.',
+      });
+    }
 
     const response = await fetch(
       `${workerUrl}/serp-intelligence?keyword=${keyword}`,
-    );
-    const data = await response.json().catch(() => null);
+    ).catch(() => null);
+    const data = response ? await response.json().catch(() => null) : null;
 
     res.status(200).json({
       ok: true,

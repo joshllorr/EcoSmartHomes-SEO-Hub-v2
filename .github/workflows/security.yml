@@ -1,0 +1,134 @@
+name: Security & Secret Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        shell: bash
+        run: |
+          GITLEAKS_VERSION="8.21.2"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+
+      - name: Scan working tree (PR)
+        if: github.event_name == 'pull_request'
+        run: gitleaks detect --source . --config .gitleaks.toml --redact --verbose --no-git
+
+      - name: Scan git history (push / schedule)
+        if: github.event_name != 'pull_request'
+        run: gitleaks detect --source . --config .gitleaks.toml --redact --verbose
+
+  dependency-audit:
+    name: Production Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run production npm audit
+        id: audit
+        run: |
+          node scripts/security-audit.mjs --fail-on none --markdown-summary audit-summary.md
+
+      - name: Publish job summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f audit-summary.md ]; then
+            cat audit-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Update security alert issue on schedule/manual run
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const title = '[Security Alert] High/Critical npm vulnerabilities detected';
+            const summary = fs.existsSync('audit-summary.md')
+              ? fs.readFileSync('audit-summary.md', 'utf8')
+              : '';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const hasHighOrCritical =
+              /\|\s*Critical\s*\|\s*[1-9]\d*\s*\|/i.test(summary) ||
+              /\|\s*High\s*\|\s*[1-9]\d*\s*\|/i.test(summary);
+
+            const { data: openIssues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 50,
+            });
+            const existing = openIssues.find((issue) => issue.title === title);
+
+            if (hasHighOrCritical) {
+              const body = [
+                `Automated production dependency audit detected High or Critical advisories ([workflow run](${runUrl})).`,
+                '',
+                summary,
+              ].join('\n');
+
+              if (existing) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: existing.number,
+                  body,
+                });
+              } else {
+                await github.rest.issues.create({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  title,
+                  body,
+                });
+              }
+            } else if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `Zero High/Critical production vulnerabilities remain ([workflow run](${runUrl})).\n\n${summary}`,
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                state: 'closed',
+              });
+            }

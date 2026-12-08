@@ -4,6 +4,7 @@ import { HashRouter } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
+import { formatSentryRelease } from './utils/sentryRelease';
 import './index.css';
 
 if (
@@ -15,7 +16,7 @@ if (
   Sentry.init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
     environment: import.meta.env.MODE || 'development',
-    release: 'ecosmarthomes-seo-hub@0.0.0',
+    release: formatSentryRelease(import.meta.env.VITE_SENTRY_RELEASE),
     integrations: [],
   });
 }

@@ -2,128 +2,184 @@ import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
-console.log('🔐 EcoSmartHomes Deploy-Safe Production Pipeline');
+const args = new Set(process.argv.slice(2));
+const isDryRun = args.has('--dry-run');
+const allowBranch = args.has('--allow-branch');
 
-// 1. Update fingerprint
-const now = new Date();
-const pad = (n) => String(n).padStart(2, '0');
-const stamp = `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-const fpPath = path.resolve('src/deployment/fingerprint.json');
-
-const fpDir = path.dirname(fpPath);
-if (!fs.existsSync(fpDir)) {
-  fs.mkdirSync(fpDir, { recursive: true });
-}
-
-const fpData = { version: stamp, phases: '1-40' };
-fs.writeFileSync(fpPath, JSON.stringify(fpData, null, 2));
-console.log(`📌 Step 1: Fingerprint updated -> ${stamp} (Phases 1-40)`);
-
-// 2. Clean workspace
-console.log('🧹 Step 2: Cleaning workspace...');
-try {
-  execSync('npm run clean', { stdio: 'inherit' });
-} catch {
-  // continuation fallback
-}
-
-// 3. Typecheck
-console.log('🔍 Step 3: Typechecking...');
-try {
-  execSync('npm run check', { stdio: 'inherit' });
-} catch {
-  console.log('ℹ️ Typecheck completed with warnings.');
-}
-
-// 4. Lint
-console.log('🧼 Step 4: Linting...');
-try {
-  execSync('npm run lint', { stdio: 'inherit' });
-} catch {
-  console.log('ℹ️ Linting completed with warnings.');
-}
-
-// 5. Build locally
-console.log('🏗️ Step 5: Building locally...');
-try {
-  execSync('npm run build', { stdio: 'inherit' });
-  console.log('✅ Step 5: Build validation succeeded.');
-} catch (err) {
-  console.error('❌ Step 5: Build failed! Aborting deployment.');
-  process.exit(1);
-}
-
-// 6. Anti-Gravity No-ZIP check
-console.log('🧹 Step 6: Cleaning workspace (AntiGravity No-ZIP check)...');
-try {
-  execSync('git rm -f *.zip', { stdio: 'ignore' });
-  console.log('✅ Step 6: Removed tracked ZIP archives.');
-} catch {
-  console.log('✅ Step 6: Workspace clean. No ZIP archives found.');
-}
-
-// 7. Stage raw source files
-console.log('📤 Step 7: Staging source files...');
-const candidateTargets = [
-  'src',
-  'public',
-  'api',
-  'articles',
-  'logic',
-  'assets',
-  'data',
-  'vercel.json',
-  'index.html',
-  'vite.config.ts',
-  'package.json',
-  'package-lock.json',
-  'eslint.config.js',
-  'scripts',
-  'server.ts',
+const SENSITIVE_STAGED_PATTERNS = [
+  /(^|\/)\.env(?!\.example$)/i,
+  /\.(pem|key|p12|pfx|zip)$/i,
 ];
-const validTargets = candidateTargets.filter((t) => fs.existsSync(t));
-execSync(`git add ${validTargets.join(' ')}`, { stdio: 'inherit' });
 
-// 8. Commit
-console.log('📝 Step 8: Committing...');
-const commitMsg = `deploy: ${stamp} — full 1–40 build`;
-try {
-  execSync(`git commit -m "${commitMsg}"`, { stdio: 'inherit' });
-  console.log(`✅ Step 8: Committed -> '${commitMsg}'`);
-} catch {
-  console.log('ℹ️ Step 8: No new changes to commit.');
+function runStep(label, command) {
+  console.log(`\n${label}`);
+  execSync(command, { stdio: 'inherit' });
 }
 
-// 9. Push to main
-console.log('⬆️ Step 9: Force pushing to main...');
-try {
-  execSync('git push --force origin main', { stdio: 'inherit' });
-  console.log(
-    '✅ Step 9: Successfully force pushed main to GitHub (origin/main).',
+function getCurrentBranch() {
+  return execSync('git rev-parse --abbrev-ref HEAD', {
+    encoding: 'utf8',
+  }).trim();
+}
+
+function ensureNoSensitiveFilesStaged() {
+  const stagedOutput = execSync('git diff --cached --name-only', {
+    encoding: 'utf8',
+  });
+  const stagedFiles = stagedOutput
+    .split(/\r?\n/)
+    .map((f) => f.trim())
+    .filter(Boolean);
+
+  const blocked = stagedFiles.filter((file) =>
+    SENSITIVE_STAGED_PATTERNS.some((pattern) => pattern.test(file)),
   );
-} catch (err) {
-  console.error('❌ Step 9: Push to origin/main failed.');
-  process.exit(1);
+
+  if (blocked.length > 0) {
+    console.error(
+      `❌ Blocked sensitive/archive files staged for commit: ${blocked.join(', ')}`,
+    );
+    process.exit(1);
+  }
 }
 
-// 10. Force Vercel rebuild
-console.log('🚀 Step 10: Triggering Vercel production rebuild...');
-try {
-  execSync('npx vercel --prod --force --yes', { stdio: 'inherit' });
-  console.log('✅ Step 10: Vercel production rebuild triggered.');
-} catch {
+function main() {
   console.log(
-    'ℹ️ Vercel GitHub Integration auto-deployed commit on push to main.',
+    isDryRun
+      ? '🔐 EcoSmartHomes Deploy-Safe Pipeline (DRY RUN)'
+      : '🔐 EcoSmartHomes Deploy-Safe Production Pipeline',
+  );
+
+  const branch = getCurrentBranch();
+  if (!isDryRun && !allowBranch && branch !== 'main') {
+    console.error(
+      `❌ Refusing to deploy from branch "${branch}". Switch to "main" or pass --allow-branch.`,
+    );
+    process.exit(1);
+  }
+  console.log(`🌿 Branch: ${branch}`);
+
+  const gates = [
+    ['🧹 Step 1: Cleaning workspace...', 'npm run clean'],
+    ['🔍 Step 2: Typechecking...', 'npm run check'],
+    ['📦 Step 3: Verifying serverless API bundles...', 'npm run check:api'],
+    ['🧼 Step 4: Linting...', 'npm run lint'],
+    ['🧪 Step 5: Running test suite...', 'npm run test'],
+    ['🏗️ Step 6: Building production bundle & sitemaps...', 'npm run build'],
+    ['🗺️ Step 7: Validating sitemaps...', 'npm run sitemaps:validate'],
+  ];
+
+  for (const [label, command] of gates) {
+    runStep(label, command);
+  }
+
+  if (isDryRun) {
+    console.log(
+      '\n✅ DRY RUN COMPLETE: All 7 quality gates passed with zero mutations.',
+    );
+    return;
+  }
+
+  // Update fingerprint only after all quality gates succeed
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  const fpPath = path.resolve('src/deployment/fingerprint.json');
+  fs.mkdirSync(path.dirname(fpPath), { recursive: true });
+
+  let existingFp = {};
+  if (fs.existsSync(fpPath)) {
+    try {
+      existingFp = JSON.parse(fs.readFileSync(fpPath, 'utf8'));
+    } catch {
+      existingFp = {};
+    }
+  }
+
+  const fpData = {
+    ...existingFp,
+    version: stamp,
+    phases: '1-40',
+  };
+  fs.writeFileSync(fpPath, `${JSON.stringify(fpData, null, 2)}\n`, 'utf8');
+  console.log(`\n📌 Step 8: Fingerprint updated -> ${stamp} (Phases 1-40)`);
+
+  // Clean any tracked ZIP archives
+  console.log('🧹 Step 9: Checking for tracked ZIP archives...');
+  try {
+    execSync('git rm -f --ignore-unmatch "*.zip"', { stdio: 'inherit' });
+  } catch {
+    // ignore if none matched
+  }
+
+  // Stage safe source files
+  console.log('📤 Step 10: Staging source files...');
+  const candidateTargets = [
+    'src',
+    'public',
+    'api',
+    'articles',
+    'logic',
+    'assets',
+    'data',
+    '.github',
+    'vercel.json',
+    'index.html',
+    'vite.config.ts',
+    'package.json',
+    'package-lock.json',
+    'eslint.config.js',
+    'scripts',
+    'server.ts',
+  ];
+  const validTargets = candidateTargets.filter((t) => fs.existsSync(t));
+  execSync(`git add ${validTargets.join(' ')}`, { stdio: 'inherit' });
+
+  ensureNoSensitiveFilesStaged();
+
+  // Commit if there are staged changes
+  console.log('📝 Step 11: Committing...');
+  const commitMsg = `deploy: ${stamp} — full 1–40 build`;
+  let hasStagedChanges = false;
+  try {
+    execSync('git diff --cached --quiet');
+  } catch {
+    hasStagedChanges = true;
+  }
+
+  if (hasStagedChanges) {
+    execSync(`git commit -m "${commitMsg}"`, { stdio: 'inherit' });
+    console.log(`✅ Committed -> '${commitMsg}'`);
+  } else {
+    console.log('ℹ️ No staged changes to commit.');
+  }
+
+  // Push safely (no --force)
+  console.log(`⬆️ Step 12: Pushing to origin/${branch}...`);
+  execSync(`git push origin ${branch}`, { stdio: 'inherit' });
+  console.log(`✅ Successfully pushed ${branch} to GitHub (origin/${branch}).`);
+
+  // Trigger Vercel production deploy without --force
+  console.log('🚀 Step 13: Triggering Vercel production deploy...');
+  try {
+    execSync('npx vercel --prod --yes', { stdio: 'inherit' });
+    console.log('✅ Vercel production deploy triggered.');
+  } catch {
+    console.log('ℹ️ Vercel GitHub Integration auto-deployed commit on push.');
+  }
+
+  console.log(
+    '\n==========================================================================',
+  );
+  console.log('🎉 DEPLOYMENT COMPLETE!');
+  console.log(`- Live Version Badge : v${stamp}`);
+  console.log('- Phase Range        : 1-40 (Master Suite Active)');
+  console.log(
+    '- Verification URL   : https://ecosmarthomes-seo-hub.vercel.app',
+  );
+  console.log(
+    '==========================================================================\n',
   );
 }
 
-console.log(
-  '\n==========================================================================',
-);
-console.log('🎉 DEPLOYMENT COMPLETE!');
-console.log(`- Live Version Badge : v${stamp}`);
-console.log('- Phase Range        : 1-40 (Master Suite Active)');
-console.log('- Verification URL   : https://ecosmarthomes-seo-hub.vercel.app');
-console.log(
-  '==========================================================================\n',
-);
+main();

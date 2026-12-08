@@ -1,12 +1,41 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+function resolveSentryRelease(): string {
+  let fpVersion = '0.0.0';
+  try {
+    const fpPath = path.resolve(
+      import.meta.dirname,
+      'src/deployment/fingerprint.json',
+    );
+    const parsed = JSON.parse(fs.readFileSync(fpPath, 'utf8'));
+    if (parsed?.version) {
+      fpVersion = String(parsed.version);
+    }
+  } catch {
+    // fallback to 0.0.0
+  }
+
+  const raw =
+    process.env.SENTRY_RELEASE ||
+    process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ||
+    process.env.GITHUB_SHA?.slice(0, 7) ||
+    fpVersion;
+
+  return raw.startsWith('ecosmarthomes-seo-hub@')
+    ? raw
+    : `ecosmarthomes-seo-hub@${raw}`;
+}
+
 export default defineConfig(() => {
+  const sentryRelease = resolveSentryRelease();
   return {
     define: {
       'process.env': {},
+      'import.meta.env.VITE_SENTRY_RELEASE': JSON.stringify(sentryRelease),
     },
     plugins: [react(), tailwindcss()],
     optimizeDeps: {
@@ -52,6 +81,8 @@ export default defineConfig(() => {
       },
     },
     build: {
+      sourcemap:
+        process.env.SENTRY_UPLOAD_SOURCEMAPS === 'true' ? 'hidden' : false,
       target: ['esnext', 'safari13'],
       cssTarget: 'safari13',
       chunkSizeWarningLimit: 1000,
@@ -69,7 +100,11 @@ export default defineConfig(() => {
               ) {
                 return 'vendor-react';
               }
-              if (id.includes('recharts') || id.includes('/d3') || id.includes('d3-')) {
+              if (
+                id.includes('recharts') ||
+                id.includes('/d3') ||
+                id.includes('d3-')
+              ) {
                 return 'vendor-charts';
               }
               if (id.includes('lucide-react')) {

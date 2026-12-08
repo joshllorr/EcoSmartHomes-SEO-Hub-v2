@@ -141,6 +141,7 @@ import {
   PhaseDriftReport,
   AutoRepairResult,
 } from './src/logic/phaseDriftDetector';
+import { formatSentryRelease } from './src/utils/sentryRelease';
 
 const app = express();
 const PORT = 3000;
@@ -154,7 +155,11 @@ if (
   Sentry.init({
     dsn: process.env.SENTRY_DSN,
     environment: process.env.NODE_ENV || 'development',
-    release: 'ecosmarthomes-seo-hub@0.0.0',
+    release: formatSentryRelease(
+      process.env.SENTRY_RELEASE ||
+        process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ||
+        process.env.GITHUB_SHA?.slice(0, 7),
+    ),
   });
 }
 

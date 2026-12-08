@@ -6,9 +6,19 @@ export default async function handler(
 ) {
   try {
     const workerUrl = process.env.WORKER_URL;
+    if (!workerUrl) {
+      return res.status(200).json({
+        ok: true,
+        source: 'drift-report',
+        worker: null,
+        mode: 'standalone',
+        data: null,
+        message: 'WORKER_URL not configured. Standalone endpoint ready.',
+      });
+    }
 
-    const response = await fetch(`${workerUrl}/drift-report`);
-    const data = await response.json().catch(() => null);
+    const response = await fetch(`${workerUrl}/drift-report`).catch(() => null);
+    const data = response ? await response.json().catch(() => null) : null;
 
     res.status(200).json({
       ok: true,

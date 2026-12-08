@@ -21,13 +21,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+          cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Typecheck (tsc)
         run: npm run check
+
+      - name: Verify serverless API bundles
+        run: npm run check:api
 
       - name: Lint (eslint)
         run: npm run lint
@@ -37,6 +41,9 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Validate sitemaps
+        run: npm run sitemaps:validate
 
       - name: ESLint strict check (fail on warnings)
         run: npx eslint . --max-warnings 0

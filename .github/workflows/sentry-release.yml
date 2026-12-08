@@ -1,0 +1,74 @@
+name: Sentry Release & Source Maps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sentry-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Create Sentry Release & Upload Source Maps
+    runs-on: ubuntu-latest
+    env:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+    steps:
+      - name: Check Sentry secrets
+        id: check
+        shell: bash
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Sentry Release Skipped"
+              echo ""
+              echo "Configure \`SENTRY_AUTH_TOKEN\`, \`SENTRY_ORG\`, and \`SENTRY_PROJECT\` repository secrets to enable automated release creation and hidden source map uploads."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout code
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.check.outputs.configured == 'true'
+        run: npm ci
+
+      - name: Build with hidden source maps
+        if: steps.check.outputs.configured == 'true'
+        env:
+          SENTRY_UPLOAD_SOURCEMAPS: 'true'
+          SENTRY_RELEASE: 'ecosmarthomes-seo-hub@${{ github.sha }}'
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          export SENTRY_RELEASE="ecosmarthomes-seo-hub@${SHORT_SHA}"
+          npm run build
+
+      - name: Create release and upload source maps
+        if: steps.check.outputs.configured == 'true'
+        shell: bash
+        run: |
+          RELEASE="ecosmarthomes-seo-hub@${GITHUB_SHA::7}"
+          npx --yes @sentry/cli releases new "$RELEASE"
+          npx --yes @sentry/cli releases set-commits "$RELEASE" --auto || true
+          npx --yes @sentry/cli sourcemaps upload --release "$RELEASE" ./dist/assets ./dist/server.cjs.map
+          npx --yes @sentry/cli releases finalize "$RELEASE"

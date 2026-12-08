@@ -1,0 +1,180 @@
+name: Weekly SEO & Lighthouse Audit
+
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Base URL to audit'
+        required: false
+        default: 'https://ecosmarthomes-seo-hub.vercel.app'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: seo-audit
+  cancel-in-progress: false
+
+jobs:
+  seo-and-links:
+    name: SEO, Broken-Link & JSON-LD Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve target URL
+        id: target
+        shell: bash
+        run: |
+          URL="${{ github.event.inputs.target_url }}"
+          if [ -z "$URL" ]; then
+            URL="https://ecosmarthomes-seo-hub.vercel.app"
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Run SEO & structured-data audit
+        id: seo
+        continue-on-error: true
+        run: |
+          node scripts/seo-audit.mjs --url "${{ steps.target.outputs.url }}" --markdown-summary seo-summary.md
+
+      - name: Publish job summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f seo-summary.md ]; then
+            cat seo-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Update SEO alert issue
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const title = '[SEO Alert] Weekly SEO & structured-data audit failed';
+            const outcome = '${{ steps.seo.outcome }}';
+            const targetUrl = '${{ steps.target.outputs.url }}';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const summary = fs.existsSync('seo-summary.md')
+              ? fs.readFileSync('seo-summary.md', 'utf8')
+              : '_No summary output generated._';
+
+            const { data: openIssues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 50,
+            });
+            const existing = openIssues.find((issue) => issue.title === title);
+
+            if (outcome !== 'success') {
+              const body = [
+                `Weekly SEO & structured-data audit failed on ${targetUrl} ([workflow run](${runUrl})).`,
+                '',
+                summary,
+              ].join('\n');
+
+              if (existing) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: existing.number,
+                  body,
+                });
+              } else {
+                await github.rest.issues.create({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  title,
+                  body,
+                });
+              }
+            } else if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `Weekly SEO audit passed on ${targetUrl} ([workflow run](${runUrl})).\n\n${summary}`,
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                state: 'closed',
+              });
+            }
+
+      - name: Enforce SEO audit result
+        if: steps.seo.outcome != 'success'
+        run: exit 1
+
+  lighthouse:
+    name: Lighthouse Core Web Vitals Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Resolve target URL
+        id: target
+        shell: bash
+        run: |
+          URL="${{ github.event.inputs.target_url }}"
+          if [ -z "$URL" ]; then
+            URL="https://ecosmarthomes-seo-hub.vercel.app"
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Run Lighthouse
+        run: |
+          npx --yes lighthouse "${{ steps.target.outputs.url }}" \
+            --chrome-flags="--headless=new --no-sandbox" \
+            --only-categories=performance,accessibility,best-practices,seo \
+            --output=json \
+            --output=html \
+            --output-path=./lighthouse-report
+
+      - name: Summarize Lighthouse scores
+        if: always()
+        shell: bash
+        run: |
+          if [ -f lighthouse-report.report.json ]; then
+            node -e '
+              const r = JSON.parse(require("fs").readFileSync("lighthouse-report.report.json", "utf8"));
+              const cats = r.categories || {};
+              const lines = [
+                "### Lighthouse Scores",
+                "",
+                "| Category | Score |",
+                "| --- | --- |",
+                ...Object.values(cats).map((c) => `| ${c.title} | ${Math.round((c.score || 0) * 100)} / 100 |`),
+              ];
+              require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+            '
+          fi
+
+      - name: Upload Lighthouse report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-report
+          path: |
+            lighthouse-report.report.html
+            lighthouse-report.report.json
+          retention-days: 14

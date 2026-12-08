@@ -1,0 +1,15 @@
+title = "EcoSmartHomes SEO Hub Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore lockfiles, unit tests, env examples, and placeholder DSN markers"
+paths = [
+  '''package-lock\.json$''',
+  '''src/test/.*''',
+  '''\.env\.example$''',
+]
+regexes = [
+  '''MY_SENTRY_DSN''',
+]
