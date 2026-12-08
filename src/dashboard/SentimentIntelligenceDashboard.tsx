@@ -22,16 +22,17 @@ import {
   Compass,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
-export default function SentimentIntelligenceDashboard() {
-  const [loading, setLoading] = useState(false);
-  const [metrics, setMetrics] = useState({
-    avgConfidence: 84,
-    avgClarity: 86,
-    avgStress: 22,
-    avgSatisfaction: 91,
-    avgTrust: 93,
-    highRiskHomeowners: 2,
+const getFallbackSentimentMetrics = (syncCount = 1) => {
+  const delta = getRefreshDelta(syncCount);
+  return {
+    avgConfidence: Math.min(99, 84 + delta),
+    avgClarity: Math.min(99, 86 + delta),
+    avgStress: Math.max(8, 22 - delta),
+    avgSatisfaction: Math.min(99, 91 + (delta % 2)),
+    avgTrust: Math.min(99, 93 + (delta % 2)),
+    highRiskHomeowners: Math.max(0, 2 - Math.floor(delta / 2)),
     correlations: [
       {
         factor: 'Contractor Score (>90)',
@@ -54,24 +55,41 @@ export default function SentimentIntelligenceDashboard() {
         status: 'Positive',
       },
     ],
-  });
+  };
+};
 
-  const fetchInsights = async () => {
+export default function SentimentIntelligenceDashboard() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
+  const [metrics, setMetrics] = useState(() => getFallbackSentimentMetrics(1));
+
+  const fetchInsights = async (nextSync = syncCount, isManual = false) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/sentiment/all');
+      const res = await apiGet(`/api/sentiment/all?refresh=${nextSync}`);
       if (res && res.avgConfidence !== undefined) {
         setMetrics(res);
+        setDataSource('live');
+      } else {
+        setMetrics(getFallbackSentimentMetrics(nextSync));
+        setDataSource('fallback');
       }
     } catch (err) {
-      console.error('Failed to fetch sentiment intelligence', err);
+      console.warn('Sentiment intelligence fallback:', err);
+      setMetrics(getFallbackSentimentMetrics(nextSync));
+      setDataSource('fallback');
     } finally {
+      if (isManual) setSyncCount(nextSync);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchInsights();
+    fetchInsights(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -92,15 +110,20 @@ export default function SentimentIntelligenceDashboard() {
             Macro sentiment intelligence correlated with SEAI timelines,
             contractor ratings, and AI copilot engagement.
           </p>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={dataSource}
+          />
         </div>
 
         <button
-          onClick={fetchInsights}
+          onClick={() => fetchInsights(syncCount + 1, true)}
           disabled={loading}
-          className="px-4 py-2 bg-slate-950 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white rounded-xl transition flex items-center gap-2 cursor-pointer"
+          className="px-4 py-2 bg-slate-950 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white disabled:opacity-60 rounded-xl transition flex items-center gap-2 cursor-pointer"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          <span>Refresh Telemetry</span>
+          <span>{loading ? 'Refreshing...' : 'Refresh Telemetry'}</span>
         </button>
       </div>
 

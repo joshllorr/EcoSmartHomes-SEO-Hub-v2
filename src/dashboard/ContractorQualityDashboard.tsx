@@ -16,78 +16,50 @@ import {
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { ContractorScoreRecord } from '../logic/contractors/contractorScoresEngine';
+import {
+  buildFallbackContractorRecords,
+  getRefreshDelta,
+  SyncStatusBadge,
+} from './suiteSyncHelper';
 
 export default function ContractorQualityDashboard() {
-  const [records, setRecords] = useState<ContractorScoreRecord[]>([]);
+  const [records, setRecords] = useState<ContractorScoreRecord[]>(() =>
+    buildFallbackContractorRecords(0),
+  );
   const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
 
-  const fetchScores = async () => {
+  const fetchScores = async (nextSync = syncCount, isManual = false) => {
+    const delta = getRefreshDelta(nextSync);
     try {
       setLoading(true);
-      const res = await apiGet('/api/contractors/scores');
+      const res = await apiGet(`/api/contractors/scores?refresh=${nextSync}`);
       if (Array.isArray(res)) {
         setRecords(res);
+        setDataSource('live');
       } else if (res && res.records) {
         setRecords(res.records);
+        setDataSource('live');
       } else {
-        // Fallback default demonstration data
-        setRecords([
-          {
-            contractor_id: 'ctr_2026_08_03_1612',
-            score: 96,
-            metrics: {
-              jobSpeed: 95,
-              paperworkAccuracy: 98,
-              berUpliftConsistency: 94,
-              grantApprovalRate: 99,
-              homeownerFeedback: 4.9,
-              timelineAdherence: 96,
-              issueFrequency: 0,
-              seaiCompliance: 100,
-            },
-            updatedAt: Date.now() - 3600000,
-          },
-          {
-            contractor_id: 'ctr_2026_08_03_1619',
-            score: 91,
-            metrics: {
-              jobSpeed: 90,
-              paperworkAccuracy: 94,
-              berUpliftConsistency: 92,
-              grantApprovalRate: 95,
-              homeownerFeedback: 4.8,
-              timelineAdherence: 92,
-              issueFrequency: 1,
-              seaiCompliance: 98,
-            },
-            updatedAt: Date.now() - 7200000,
-          },
-          {
-            contractor_id: 'ctr_2026_08_03_1625',
-            score: 94,
-            metrics: {
-              jobSpeed: 92,
-              paperworkAccuracy: 96,
-              berUpliftConsistency: 95,
-              grantApprovalRate: 97,
-              homeownerFeedback: 4.9,
-              timelineAdherence: 95,
-              issueFrequency: 0,
-              seaiCompliance: 100,
-            },
-            updatedAt: Date.now() - 10800000,
-          },
-        ]);
+        setRecords(buildFallbackContractorRecords(delta));
+        setDataSource('fallback');
       }
     } catch (err) {
-      console.error('Failed to fetch contractor quality scores', err);
+      console.warn('Contractor quality scores fallback:', err);
+      setRecords(buildFallbackContractorRecords(delta));
+      setDataSource('fallback');
     } finally {
+      if (isManual) setSyncCount(nextSync);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchScores();
+    fetchScores(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -101,15 +73,20 @@ export default function ContractorQualityDashboard() {
           <h2 className="text-xl font-bold text-white mt-0.5">
             SEAI Registered Contractor Audit & Performance Index
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={dataSource}
+          />
         </div>
 
         <button
-          onClick={fetchScores}
+          onClick={() => fetchScores(syncCount + 1, true)}
           disabled={loading}
-          className="px-4 py-2 bg-slate-950/80 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white rounded-xl transition flex items-center gap-2 cursor-pointer"
+          className="px-4 py-2 bg-slate-950/80 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white disabled:opacity-60 rounded-xl transition flex items-center gap-2 cursor-pointer"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          <span>Refresh Scores</span>
+          <span>{loading ? 'Refreshing...' : 'Refresh Scores'}</span>
         </button>
       </div>
 

@@ -7,6 +7,7 @@ import automationLogsHandler from '../../api/automation-logs';
 import diagnosticsHandler from '../../api/diagnostics';
 import driftReportHandler from '../../api/drift-report';
 import mapsGroundingHandler from '../../api/energy/maps-grounding';
+import forecastingHandler from '../../api/forecasting';
 import healthHandler from '../../api/health';
 import indexHandler from '../../api/index';
 import pdfHandler from '../../api/pdf';
@@ -21,6 +22,7 @@ import scoutSiteHandler from '../../api/seo/scout-site';
 import seoSerpAnalysisHandler from '../../api/seo/serp-analysis';
 import serpAnalysisHandler from '../../api/serp-analysis';
 import serpIntelligenceHandler from '../../api/serp-intelligence';
+import suiteHandler from '../../api/suite';
 import systemHealthHandler from '../../api/system-health';
 
 type MockReqOptions = {
@@ -128,6 +130,7 @@ describe('Vercel Serverless API Handler Contracts', () => {
       'diagnostics.ts',
       'drift-report.ts',
       'energy/maps-grounding.ts',
+      'forecasting.ts',
       'health.ts',
       'index.ts',
       'pdf-insights.ts',
@@ -142,6 +145,7 @@ describe('Vercel Serverless API Handler Contracts', () => {
       'seo/serp-analysis.ts',
       'serp-analysis.ts',
       'serp-intelligence.ts',
+      'suite.ts',
       'system-health.ts',
     ].sort();
 
@@ -267,7 +271,14 @@ describe('Vercel Serverless API Handler Contracts', () => {
     await pdfInsightsHandler(retrofit.req, retrofit.res);
     expect(retrofit.getStatus()).toBe(200);
     expect(retrofit.getJson().ok).toBe(true);
-    expect(retrofit.getJson().metrics).toBeDefined();
+    const retrofitMetrics = retrofit.getJson<{
+      metrics: {
+        totalPdfsGenerated: number;
+        regionalDistribution: unknown[];
+      };
+    }>().metrics;
+    expect(retrofitMetrics.totalPdfsGenerated).toBe(94);
+    expect(Array.isArray(retrofitMetrics.regionalDistribution)).toBe(true);
   });
 
   it('GET & POST /api/agents/dispatch handles squad/job dispatch and rejects DELETE', async () => {
@@ -408,5 +419,143 @@ describe('Vercel Serverless API Handler Contracts', () => {
     expect(ok.getStatus()).toBe(200);
     expect(ok.getJson().ok).toBe(true);
     expect(ok.getJson().serp).toBeDefined();
+  });
+
+  it('GET & POST /api/forecasting scales by horizon, recalibrates on rerun, and rejects DELETE', async () => {
+    const bad = createMockReqRes({ method: 'DELETE' });
+    await forecastingHandler(bad.req, bad.res);
+    expect(bad.getStatus()).toBe(405);
+
+    const sixMo = createMockReqRes({
+      method: 'GET',
+      query: { months: '6' },
+    });
+    await forecastingHandler(sixMo.req, sixMo.res);
+    expect(sixMo.getStatus()).toBe(200);
+    expect(sixMo.getJson().horizonMonths).toBe(6);
+
+    const twelveMo = createMockReqRes({
+      method: 'GET',
+      query: { months: '12' },
+    });
+    await forecastingHandler(twelveMo.req, twelveMo.res);
+    expect(twelveMo.getStatus()).toBe(200);
+    expect(twelveMo.getJson().horizonMonths).toBe(12);
+    expect(
+      Number(twelveMo.getJson().carbonOffsetForecastTonnes),
+    ).toBeGreaterThan(Number(sixMo.getJson().carbonOffsetForecastTonnes));
+
+    const rerun = createMockReqRes({
+      method: 'POST',
+      body: { months: 12, rerun: true, runCount: 2 },
+    });
+    await forecastingHandler(rerun.req, rerun.res);
+    expect(rerun.getStatus()).toBe(200);
+    expect(rerun.getJson().recalibrated).toBe(true);
+    expect(rerun.getJson().runCount).toBe(2);
+    expect(rerun.getJson().carbonOffsetForecastTonnes).not.toBe(
+      twelveMo.getJson().carbonOffsetForecastTonnes,
+    );
+  });
+
+  it('GET & POST /api/suite handles all Phase 30–40 routes, mutations, 405, and 404', async () => {
+    const getRoutes: Array<[string, (json: Record<string, unknown>) => void]> =
+      [
+        [
+          'grants-submissions',
+          (j) => expect(Array.isArray(j.submissions)).toBe(true),
+        ],
+        ['grants-insights', (j) => expect(j.metrics).toBeDefined()],
+        ['postinstall', (j) => expect(Array.isArray(j.records)).toBe(true)],
+        ['journey', (j) => expect(j.record).toBeDefined()],
+        ['journey-insights', (j) => expect(j.metrics).toBeDefined()],
+        [
+          'contractors-scores',
+          (j) => expect(Array.isArray(j.records)).toBe(true),
+        ],
+        ['contractors-insights', (j) => expect(j.avgScore).toBeGreaterThan(0)],
+        ['upgrades-all', (j) => expect(j.metrics).toBeDefined()],
+        ['insights-national', (j) => expect(j.totalHomeowners).toBe(114)],
+        ['advisor-sessions', (j) => expect(j.metrics).toBeDefined()],
+        ['sentiment-all', (j) => expect(j.avgConfidence).toBe(84)],
+        ['coach-all', (j) => expect(j.totalNudgesSent).toBe(540)],
+        [
+          'orchestrator-state',
+          (j) => expect(j.cycles).toBeGreaterThanOrEqual(124),
+        ],
+      ];
+
+    for (const [route, assertFn] of getRoutes) {
+      const call = createMockReqRes({ method: 'GET', query: { route } });
+      await suiteHandler(call.req, call.res);
+      expect(call.getStatus()).toBe(200);
+      assertFn(call.getJson());
+    }
+
+    const upgradesRefreshed = createMockReqRes({
+      method: 'GET',
+      query: { route: 'upgrades-all', refresh: '2' },
+    });
+    await suiteHandler(upgradesRefreshed.req, upgradesRefreshed.res);
+    expect(upgradesRefreshed.getStatus()).toBe(200);
+    expect(
+      (upgradesRefreshed.getJson().metrics as { totalHomeowners: number })
+        .totalHomeowners,
+    ).toBe(115);
+
+    const grantUpdate = createMockReqRes({
+      method: 'POST',
+      query: { route: 'grants-update' },
+      body: { submission_id: 'sub_2026_09_101', status: 'approved' },
+    });
+    await suiteHandler(grantUpdate.req, grantUpdate.res);
+    expect(grantUpdate.getStatus()).toBe(200);
+    expect((grantUpdate.getJson().record as { status: string }).status).toBe(
+      'approved',
+    );
+
+    const piUpdate = createMockReqRes({
+      method: 'POST',
+      query: { route: 'postinstall-update' },
+      body: { postInstall_id: 'pi_2026_09_201', event: 'seai_paid' },
+    });
+    await suiteHandler(piUpdate.req, piUpdate.res);
+    expect(piUpdate.getStatus()).toBe(200);
+    expect(
+      (piUpdate.getJson().record as { seaiPayment: { status: string } })
+        .seaiPayment.status,
+    ).toBe('paid');
+
+    const natGen = createMockReqRes({
+      method: 'POST',
+      query: { route: 'insights-national-generate' },
+      body: { runCount: 2 },
+    });
+    await suiteHandler(natGen.req, natGen.res);
+    expect(natGen.getStatus()).toBe(200);
+    expect(natGen.getJson().totalHomeowners).toBe(115);
+
+    const orchRun = createMockReqRes({
+      method: 'POST',
+      query: { route: 'orchestrator-run' },
+      body: {},
+    });
+    await suiteHandler(orchRun.req, orchRun.res);
+    expect(orchRun.getStatus()).toBe(200);
+    expect(orchRun.getJson().cycles).toBeGreaterThanOrEqual(125);
+
+    const badMethod = createMockReqRes({
+      method: 'POST',
+      query: { route: 'upgrades-all' },
+    });
+    await suiteHandler(badMethod.req, badMethod.res);
+    expect(badMethod.getStatus()).toBe(405);
+
+    const unknownRoute = createMockReqRes({
+      method: 'GET',
+      query: { route: 'non-existent' },
+    });
+    await suiteHandler(unknownRoute.req, unknownRoute.res);
+    expect(unknownRoute.getStatus()).toBe(404);
   });
 });

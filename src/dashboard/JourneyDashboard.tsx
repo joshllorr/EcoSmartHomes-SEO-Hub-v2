@@ -18,61 +18,107 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 import {
   JOURNEY_EVENT_METADATA,
   JourneyEventType,
 } from '../../logic/journey/journeyEngine';
 
-export default function JourneyDashboard() {
-  const [loading, setLoading] = useState(false);
-  const [journeyData, setJourneyData] = useState<any>(null);
-  const [metrics, setMetrics] = useState({
-    totalJourneys: 112,
-    avgTimeToCompletion: '18.4 days',
+const getFallbackJourneyMetrics = (syncCount = 1) => {
+  const delta = getRefreshDelta(syncCount);
+  return {
+    totalJourneys: 112 + delta,
+    avgTimeToCompletion: `${(18.4 - delta * 0.2).toFixed(1)} days`,
     fastestCompletion: '11.2 days',
-    completionRate: '94.8%',
+    completionRate: `${(94.8 + delta * 0.1).toFixed(1)}%`,
     bottleneckPhase: 'Phase 31 (Post-Install BER Cert Upload)',
     funnelStages: [
-      { stage: 'Eligibility Verified', count: 120, avgDuration: '0.1 days' },
-      { stage: 'PDF Blueprint Exported', count: 118, avgDuration: '0.2 days' },
-      { stage: 'Advisor Booked', count: 116, avgDuration: '1.1 days' },
-      { stage: 'Portal Onboarded', count: 114, avgDuration: '0.4 days' },
-      { stage: 'AI Plan Synthesized', count: 112, avgDuration: '0.5 days' },
-      { stage: 'Contractor Matched', count: 108, avgDuration: '2.1 days' },
-      { stage: 'Retrofit Installed', count: 102, avgDuration: '4.5 days' },
-      { stage: 'BER Cert Uploaded', count: 96, avgDuration: '3.2 days' },
-      { stage: 'SEAI Submitted', count: 94, avgDuration: '1.2 days' },
-      { stage: 'SEAI Approved', count: 90, avgDuration: '4.2 days' },
-      { stage: 'Grant Disbursed', count: 88, avgDuration: '7.1 days' },
+      {
+        stage: 'Eligibility Verified',
+        count: 120 + delta,
+        avgDuration: '0.1 days',
+      },
+      {
+        stage: 'PDF Blueprint Exported',
+        count: 118 + delta,
+        avgDuration: '0.2 days',
+      },
+      { stage: 'Advisor Booked', count: 116 + delta, avgDuration: '1.1 days' },
+      {
+        stage: 'Portal Onboarded',
+        count: 114 + delta,
+        avgDuration: '0.4 days',
+      },
+      {
+        stage: 'AI Plan Synthesized',
+        count: 112 + delta,
+        avgDuration: '0.5 days',
+      },
+      {
+        stage: 'Contractor Matched',
+        count: 108 + delta,
+        avgDuration: '2.1 days',
+      },
+      {
+        stage: 'Retrofit Installed',
+        count: 102 + delta,
+        avgDuration: '4.5 days',
+      },
+      {
+        stage: 'BER Cert Uploaded',
+        count: 96 + delta,
+        avgDuration: '3.2 days',
+      },
+      { stage: 'SEAI Submitted', count: 94 + delta, avgDuration: '1.2 days' },
+      { stage: 'SEAI Approved', count: 90 + delta, avgDuration: '4.2 days' },
+      { stage: 'Grant Disbursed', count: 88 + delta, avgDuration: '7.1 days' },
     ],
     regionalSpeed: [
-      { county: 'Limerick', avgDays: '16.8 days', count: 34 },
+      { county: 'Limerick', avgDays: '16.8 days', count: 34 + delta },
       { county: 'Cork', avgDays: '18.2 days', count: 28 },
       { county: 'Clare', avgDays: '19.5 days', count: 18 },
       { county: 'Kerry', avgDays: '21.1 days', count: 14 },
     ],
-  });
+  };
+};
 
-  const fetchData = async () => {
+export default function JourneyDashboard() {
+  const [loading, setLoading] = useState(false);
+  const [journeyData, setJourneyData] = useState<any>(null);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
+  const [metrics, setMetrics] = useState(() => getFallbackJourneyMetrics(1));
+
+  const fetchData = async (nextSync = syncCount, isManual = false) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/journey/insights');
+      const res = await apiGet(`/api/journey/insights?refresh=${nextSync}`);
       if (res && res.metrics) {
-        setMetrics((prev) => ({ ...prev, ...res.metrics }));
+        setMetrics(res.metrics);
+        setDataSource('live');
+      } else {
+        setMetrics(getFallbackJourneyMetrics(nextSync));
+        setDataSource('fallback');
       }
-      const jRes = await apiGet('/api/journey');
+      const jRes = await apiGet(`/api/journey?refresh=${nextSync}`);
       if (jRes && jRes.record) {
         setJourneyData(jRes.record);
       }
     } catch (err) {
-      console.error('Journey dashboard fetch error', err);
+      console.warn('Journey dashboard fallback:', err);
+      setMetrics(getFallbackJourneyMetrics(nextSync));
+      setDataSource('fallback');
     } finally {
+      if (isManual) setSyncCount(nextSync);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    fetchData(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -86,15 +132,20 @@ export default function JourneyDashboard() {
           <h2 className="text-xl font-bold text-white mt-0.5">
             End-to-End Homeowner Retrofit & SEAI Lifecycle Analytics
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={dataSource}
+          />
         </div>
 
         <button
-          onClick={fetchData}
+          onClick={() => fetchData(syncCount + 1, true)}
           disabled={loading}
-          className="px-4 py-2 bg-slate-950/80 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white rounded-xl transition flex items-center gap-2 cursor-pointer"
+          className="px-4 py-2 bg-slate-950/80 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white disabled:opacity-60 rounded-xl transition flex items-center gap-2 cursor-pointer"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          <span>Refresh Analytics</span>
+          <span>{loading ? 'Refreshing...' : 'Refresh Analytics'}</span>
         </button>
       </div>
 

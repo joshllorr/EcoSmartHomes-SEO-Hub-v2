@@ -19,6 +19,11 @@ import {
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { ContractorScoreRecord } from '../logic/contractors/contractorScoresEngine';
+import {
+  buildFallbackContractorRecords,
+  getRefreshDelta,
+  SyncStatusBadge,
+} from './suiteSyncHelper';
 
 interface ScoreInsights {
   count: number;
@@ -28,105 +33,98 @@ interface ScoreInsights {
   scoreDistribution: Record<string, number>;
 }
 
-const DEFAULT_CONTRACTOR_INSIGHTS: ScoreInsights = {
-  count: 3,
-  avgScore: 94,
-  eliteCount: 3,
-  riskyCount: 0,
-  scoreDistribution: {
-    '90-100': 3,
-    '75-89': 0,
-    '60-74': 0,
-    '40-59': 0,
-    '0-39': 0,
-  },
-};
+function computeInsightsFromRecords(
+  records: ContractorScoreRecord[],
+): ScoreInsights {
+  if (records.length === 0) {
+    return {
+      count: 0,
+      avgScore: 0,
+      eliteCount: 0,
+      riskyCount: 0,
+      scoreDistribution: {
+        '90-100': 0,
+        '75-89': 0,
+        '60-74': 0,
+        '40-59': 0,
+        '0-39': 0,
+      },
+    };
+  }
+  const avgScore = Math.round(
+    records.reduce((sum, r) => sum + r.score, 0) / records.length,
+  );
+  const eliteCount = records.filter((r) => r.score >= 90).length;
+  return {
+    count: records.length,
+    avgScore,
+    eliteCount,
+    riskyCount: records.filter((r) => r.score < 60).length,
+    scoreDistribution: {
+      '90-100': eliteCount,
+      '75-89': records.filter((r) => r.score >= 75 && r.score < 90).length,
+      '60-74': records.filter((r) => r.score >= 60 && r.score < 75).length,
+      '40-59': records.filter((r) => r.score >= 40 && r.score < 60).length,
+      '0-39': records.filter((r) => r.score < 40).length,
+    },
+  };
+}
 
 export default function ContractorScoreInsightsDashboard() {
-  const [records, setRecords] = useState<ContractorScoreRecord[]>([]);
-  const [insights, setInsights] = useState<ScoreInsights>(
-    DEFAULT_CONTRACTOR_INSIGHTS,
+  const [records, setRecords] = useState<ContractorScoreRecord[]>(() =>
+    buildFallbackContractorRecords(0),
+  );
+  const [insights, setInsights] = useState<ScoreInsights>(() =>
+    computeInsightsFromRecords(buildFallbackContractorRecords(0)),
   );
   const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
 
-  const fetchInsights = async () => {
+  const fetchInsights = async (nextSync = syncCount, isManual = false) => {
+    const delta = getRefreshDelta(nextSync);
+    const fallbackRecords = buildFallbackContractorRecords(delta);
     try {
       setLoading(true);
-      const res = await apiGet('/api/contractors/scores');
+      const res = await apiGet(`/api/contractors/scores?refresh=${nextSync}`);
       if (Array.isArray(res)) {
         setRecords(res);
+        setDataSource('live');
       } else if (res && res.records) {
         setRecords(res.records);
+        setDataSource('live');
       } else {
-        const defaultRecords: ContractorScoreRecord[] = [
-          {
-            contractor_id: 'ctr_2026_08_03_1612 (GreenHeat Solutions)',
-            score: 96,
-            metrics: {
-              jobSpeed: 95,
-              paperworkAccuracy: 98,
-              berUpliftConsistency: 94,
-              grantApprovalRate: 99,
-              homeownerFeedback: 4.9,
-              timelineAdherence: 96,
-              issueFrequency: 0,
-              seaiCompliance: 100,
-            },
-            updatedAt: Date.now() - 3600000,
-          },
-          {
-            contractor_id: 'ctr_2026_08_03_1619 (EcoSolar & Electric)',
-            score: 91,
-            metrics: {
-              jobSpeed: 90,
-              paperworkAccuracy: 94,
-              berUpliftConsistency: 92,
-              grantApprovalRate: 95,
-              homeownerFeedback: 4.8,
-              timelineAdherence: 92,
-              issueFrequency: 1,
-              seaiCompliance: 98,
-            },
-            updatedAt: Date.now() - 7200000,
-          },
-          {
-            contractor_id: 'ctr_2026_08_03_1625 (Munster Retrofit)',
-            score: 94,
-            metrics: {
-              jobSpeed: 92,
-              paperworkAccuracy: 96,
-              berUpliftConsistency: 95,
-              grantApprovalRate: 97,
-              homeownerFeedback: 4.9,
-              timelineAdherence: 95,
-              issueFrequency: 0,
-              seaiCompliance: 100,
-            },
-            updatedAt: Date.now() - 10800000,
-          },
-        ];
-        setRecords(defaultRecords);
+        setRecords(fallbackRecords);
+        setDataSource('fallback');
       }
 
-      const insRes = await apiGet('/api/contractors/scores/insights');
+      const insRes = await apiGet(
+        `/api/contractors/scores/insights?refresh=${nextSync}`,
+      );
       if (insRes && insRes.count !== undefined) {
         setInsights(insRes);
       } else {
-        setInsights(DEFAULT_CONTRACTOR_INSIGHTS);
+        setInsights(computeInsightsFromRecords(fallbackRecords));
       }
     } catch (err) {
       console.warn(
         'Backend unavailable, using demonstration contractor score insights:',
         err,
       );
-      setInsights((prev) => prev || DEFAULT_CONTRACTOR_INSIGHTS);
+      setRecords(fallbackRecords);
+      setInsights(computeInsightsFromRecords(fallbackRecords));
+      setDataSource('fallback');
     } finally {
+      if (isManual) setSyncCount(nextSync);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchInsights();
+    fetchInsights(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -140,15 +138,20 @@ export default function ContractorScoreInsightsDashboard() {
           <h2 className="text-xl font-bold text-white mt-0.5">
             Contractor Market Health & Performance Distribution
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={dataSource}
+          />
         </div>
 
         <button
-          onClick={fetchInsights}
+          onClick={() => fetchInsights(syncCount + 1, true)}
           disabled={loading}
-          className="px-4 py-2 bg-slate-950/80 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white rounded-xl transition flex items-center gap-2 cursor-pointer"
+          className="px-4 py-2 bg-slate-950/80 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white disabled:opacity-60 rounded-xl transition flex items-center gap-2 cursor-pointer"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          <span>Refresh Insights</span>
+          <span>{loading ? 'Refreshing...' : 'Refresh Insights'}</span>
         </button>
       </div>
 

@@ -23,40 +23,51 @@ import {
 } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
 import { NationalInsights } from '../logic/insights/nationalInsightsEngine';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
-const DEFAULT_NATIONAL_INSIGHTS: NationalInsights = {
-  generatedAt: Date.now(),
-  totalHomeowners: 114,
-  totalRetrofitsCompleted: 114,
-  totalUpgradesRecommended: 342,
-  avgAnnualSavings: 1280,
-  totalCarbonOffsetTonnes: 214.8,
-  regionalDemand: { Limerick: 42, Cork: 36, Clare: 22, Kerry: 14 },
-  techMix: {
-    solar: 92,
-    heatPump: 84,
-    insulation: 104,
-    ventilation: 28,
-    controls: 58,
-    battery: 88,
-  },
-  contractorCapacity: { elite: 3, strong: 2, risky: 0 },
-  avgSEAIApprovalTimeDays: 4,
-  avgInstallationTimeDays: 6,
-  upgradeCategoryDemand: {
-    storage: 88,
-    insulation: 104,
-    solar: 92,
-    controls: 58,
-  },
+const getFallbackNationalInsights = (syncCount = 1): NationalInsights => {
+  const delta = getRefreshDelta(syncCount);
+  return {
+    generatedAt: Date.now(),
+    totalHomeowners: 114 + delta,
+    totalRetrofitsCompleted: 114 + delta,
+    totalUpgradesRecommended: 342 + delta * 3,
+    avgAnnualSavings: 1280 + delta * 15,
+    totalCarbonOffsetTonnes: Math.round((214.8 + delta * 2.4) * 10) / 10,
+    regionalDemand: {
+      Limerick: 42 + delta,
+      Cork: 36 + delta,
+      Clare: 22 + Math.floor(delta / 2),
+      Kerry: 14 + Math.floor(delta / 2),
+    },
+    techMix: {
+      solar: 92 + delta,
+      heatPump: 84 + delta,
+      insulation: 104 + delta,
+      ventilation: 28 + Math.floor(delta / 2),
+      controls: 58 + delta,
+      battery: 88 + delta,
+    },
+    contractorCapacity: { elite: 3, strong: 2, risky: 0 },
+    avgSEAIApprovalTimeDays: 4,
+    avgInstallationTimeDays: 6,
+    upgradeCategoryDemand: {
+      storage: 88 + delta,
+      insulation: 104 + delta,
+      solar: 92 + delta,
+      controls: 58 + delta,
+    },
+  };
 };
 
 export default function NationalInsightsDashboard() {
-  const [insights, setInsights] = useState<NationalInsights>(
-    DEFAULT_NATIONAL_INSIGHTS,
+  const [insights, setInsights] = useState<NationalInsights>(() =>
+    getFallbackNationalInsights(1),
   );
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
 
   const fetchInsights = async () => {
     try {
@@ -64,36 +75,50 @@ export default function NationalInsightsDashboard() {
       const res = await apiGet('/api/insights/national');
       if (res && res.totalHomeowners !== undefined) {
         setInsights(res);
+        setDataSource('live');
       } else {
-        setInsights(DEFAULT_NATIONAL_INSIGHTS);
+        setInsights(getFallbackNationalInsights(syncCount));
+        setDataSource('fallback');
       }
     } catch (err) {
       console.warn(
         'Backend unavailable, using demonstration national insights:',
         err,
       );
-      setInsights((prev) => prev || DEFAULT_NATIONAL_INSIGHTS);
+      setInsights(getFallbackNationalInsights(syncCount));
+      setDataSource('fallback');
     } finally {
       setLoading(false);
     }
   };
 
   const handleReGenerate = async () => {
+    const nextRun = syncCount + 1;
     try {
       setGenerating(true);
-      const res = await apiPost('/api/insights/national/generate', {});
+      const res = await apiPost('/api/insights/national/generate', {
+        runCount: nextRun,
+      });
       if (res && res.totalHomeowners !== undefined) {
         setInsights(res);
+        setDataSource('live');
+      } else {
+        setInsights(getFallbackNationalInsights(nextRun));
+        setDataSource('fallback');
       }
     } catch (err) {
-      console.error('Failed to generate national insights', err);
+      console.warn('National insights API fallback:', err);
+      setInsights(getFallbackNationalInsights(nextRun));
+      setDataSource('fallback');
     } finally {
+      setSyncCount(nextRun);
       setGenerating(false);
     }
   };
 
   useEffect(() => {
     fetchInsights();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (loading && !insights) {
@@ -125,15 +150,22 @@ export default function NationalInsightsDashboard() {
             Edge-computed macro market telemetry across all 35 phases of
             EcoSmartHomes.
           </p>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={insights.generatedAt}
+            source={dataSource}
+          />
         </div>
 
         <button
           onClick={handleReGenerate}
           disabled={generating}
-          className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-lg cursor-pointer"
+          className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-mono text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-lg cursor-pointer"
         >
           <RefreshCw size={14} className={generating ? 'animate-spin' : ''} />
-          <span>Generate Fresh Snapshot</span>
+          <span>
+            {generating ? 'Generating...' : 'Generate Fresh Snapshot'}
+          </span>
         </button>
       </div>
 

@@ -26,6 +26,78 @@
       "destination": "/api/seo/generate-article"
     },
     {
+      "source": "/api/forecasting/generate",
+      "destination": "/api/forecasting?action=generate"
+    },
+    {
+      "source": "/api/grants/submissions",
+      "destination": "/api/suite?route=grants-submissions"
+    },
+    {
+      "source": "/api/grants/status/insights",
+      "destination": "/api/suite?route=grants-insights"
+    },
+    {
+      "source": "/api/grants/submission/update",
+      "destination": "/api/suite?route=grants-update"
+    },
+    {
+      "source": "/api/postinstall",
+      "destination": "/api/suite?route=postinstall"
+    },
+    {
+      "source": "/api/postinstall/update",
+      "destination": "/api/suite?route=postinstall-update"
+    },
+    {
+      "source": "/api/journey",
+      "destination": "/api/suite?route=journey"
+    },
+    {
+      "source": "/api/journey/insights",
+      "destination": "/api/suite?route=journey-insights"
+    },
+    {
+      "source": "/api/contractors/scores",
+      "destination": "/api/suite?route=contractors-scores"
+    },
+    {
+      "source": "/api/contractors/scores/insights",
+      "destination": "/api/suite?route=contractors-insights"
+    },
+    {
+      "source": "/api/upgrades/all",
+      "destination": "/api/suite?route=upgrades-all"
+    },
+    {
+      "source": "/api/insights/national",
+      "destination": "/api/suite?route=insights-national"
+    },
+    {
+      "source": "/api/insights/national/generate",
+      "destination": "/api/suite?route=insights-national-generate"
+    },
+    {
+      "source": "/api/advisor/sessions",
+      "destination": "/api/suite?route=advisor-sessions"
+    },
+    {
+      "source": "/api/sentiment/all",
+      "destination": "/api/suite?route=sentiment-all"
+    },
+    {
+      "source": "/api/coach/all",
+      "destination": "/api/suite?route=coach-all"
+    },
+    {
+      "source": "/api/orchestrator/state",
+      "destination": "/api/suite?route=orchestrator-state"
+    },
+    {
+      "source": "/api/orchestrator/run",
+      "destination": "/api/suite?route=orchestrator-run"
+    },
+    {
       "source": "/api/agents/:match*",
       "destination": "/api/agents/dispatch"
     },

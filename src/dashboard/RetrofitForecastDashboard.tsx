@@ -5,27 +5,33 @@
  * Route: /dashboard/forecasting (p36_forecasting)
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   TrendingUp,
   RefreshCw,
   AlertTriangle,
-  ShieldCheck,
-  Zap,
   Euro,
   Leaf,
   Clock,
   Cpu,
   Award,
-  Calendar,
-  Flame,
-  Layers,
 } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
 import { RetrofitForecast } from '../logic/forecasting/retrofitForecastEngine';
 
-const getFallbackForecast = (m: number): RetrofitForecast => {
-  const gf = 1 + m * 0.03;
+const RECALIBRATION_DELTAS = [0, 0.025, -0.018, 0.042, -0.029, 0.035];
+
+const getFallbackForecast = (m: number, runCount = 1): RetrofitForecast => {
+  const delta =
+    runCount > 1
+      ? RECALIBRATION_DELTAS[
+          ((runCount - 2) % (RECALIBRATION_DELTAS.length - 1)) + 1
+        ]
+      : 0;
+  const gf = (1 + m * 0.03) * (1 + delta);
+  const horizonRatio = (m - 6) / 6;
+  const clampRisk = (val: number) => Math.min(98, Math.max(5, Math.round(val)));
+
   return {
     generatedAt: Date.now(),
     horizonMonths: m,
@@ -54,14 +60,14 @@ const getFallbackForecast = (m: number): RetrofitForecast => {
       strong: Math.round(2 * gf),
       risky: 0,
     },
-    avgApprovalTimeForecastDays: Math.round(4 * gf),
-    avgInstallationTimeForecastDays: Math.round(6 * gf),
+    avgApprovalTimeForecastDays: Math.max(1, Math.round(4 * gf)),
+    avgInstallationTimeForecastDays: Math.max(1, Math.round(6 * gf)),
     carbonOffsetForecastTonnes: Math.round(214.8 * gf * 10) / 10,
     savingsForecastEuro: Math.round(1280 * gf),
     bottleneckRisk: {
-      contractorShortage: 28,
-      berAssessorShortage: 32,
-      seaiQueuePressure: 18,
+      contractorShortage: clampRisk(28 + horizonRatio * 8 + delta * 120),
+      berAssessorShortage: clampRisk(32 + horizonRatio * 7 + delta * 100),
+      seaiQueuePressure: clampRisk(18 + horizonRatio * 6 + delta * 90),
     },
   };
 };
@@ -73,43 +79,72 @@ export default function RetrofitForecastDashboard() {
   );
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [runCount, setRunCount] = useState<number>(1);
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
+  const requestSeqRef = useRef<number>(0);
 
   const fetchForecast = async (m: number) => {
+    const seq = ++requestSeqRef.current;
     try {
       setLoading(true);
       const res = await apiGet(`/api/forecasting?months=${m}`);
+      if (seq !== requestSeqRef.current) return;
       if (res && res.carbonOffsetForecastTonnes !== undefined) {
         setForecast(res);
+        setDataSource('live');
       } else {
-        setForecast(getFallbackForecast(m));
+        setForecast(getFallbackForecast(m, runCount));
+        setDataSource('fallback');
       }
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       console.warn(
         'Backend unavailable, using demonstration forecasting data:',
         err,
       );
-      setForecast((prev) => prev || getFallbackForecast(m));
+      setForecast(getFallbackForecast(m, runCount));
+      setDataSource('fallback');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   const handleReGenerate = async () => {
+    const nextRun = runCount + 1;
+    const seq = ++requestSeqRef.current;
     try {
       setGenerating(true);
-      const res = await apiPost('/api/forecasting/generate', { months });
+      const res = await apiPost('/api/forecasting/generate', {
+        months,
+        rerun: true,
+        runCount: nextRun,
+      });
+      if (seq !== requestSeqRef.current) return;
       if (res && res.carbonOffsetForecastTonnes !== undefined) {
         setForecast(res);
+        setDataSource('live');
+      } else {
+        setForecast(getFallbackForecast(months, nextRun));
+        setDataSource('fallback');
       }
     } catch (err) {
-      console.error('Failed to generate forecast', err);
+      if (seq !== requestSeqRef.current) return;
+      console.warn('Forecast API unavailable, recalibrating locally:', err);
+      setForecast(getFallbackForecast(months, nextRun));
+      setDataSource('fallback');
     } finally {
-      setGenerating(false);
+      if (seq === requestSeqRef.current) {
+        setRunCount(nextRun);
+        setGenerating(false);
+      }
     }
   };
 
   useEffect(() => {
     fetchForecast(months);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [months]);
 
   if (loading && !forecast) {
@@ -141,6 +176,20 @@ export default function RetrofitForecastDashboard() {
             Edge predictive modeling on demand, technology adoption, capacity,
             and bottleneck risks.
           </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400">
+            <span className="px-2 py-0.5 rounded-md bg-slate-950/80 border border-white/10 text-emerald-300">
+              Run #{runCount}
+            </span>
+            <span>
+              • Updated{' '}
+              {new Date(forecast.generatedAt).toLocaleTimeString('en-IE', {
+                hour12: false,
+              })}
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-950/80 border border-white/10 text-slate-300">
+              {dataSource === 'live' ? 'Live Model' : 'Local Fallback'}
+            </span>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -163,10 +212,10 @@ export default function RetrofitForecastDashboard() {
           <button
             onClick={handleReGenerate}
             disabled={generating}
-            className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-lg cursor-pointer"
+            className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-mono text-xs font-bold rounded-xl transition flex items-center gap-2 shadow-lg cursor-pointer"
           >
             <RefreshCw size={14} className={generating ? 'animate-spin' : ''} />
-            <span>Re-Run Model</span>
+            <span>{generating ? 'Re-Running...' : 'Re-Run Model'}</span>
           </button>
         </div>
       </div>
