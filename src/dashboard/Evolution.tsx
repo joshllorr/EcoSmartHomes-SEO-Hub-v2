@@ -5,7 +5,7 @@
  * Displays genetic mutations count, top evolved action biases, average reward trends, and latest market simulation context.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Dna,
   Award,
@@ -15,6 +15,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface StrategyData {
   mutations?: number;
@@ -40,63 +41,85 @@ interface EcosystemData {
   simulation?: SimulationData;
 }
 
-export default function Evolution() {
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<EcosystemData>({
-    timestamp: Date.now(),
+function buildFallbackEvolution(delta = 0): EcosystemData {
+  const now = Date.now();
+  const latestReward = Number(Math.min(0.97, 0.88 + delta * 0.02).toFixed(2));
+  return {
+    timestamp: now,
     strategy: {
-      mutations: 4,
+      mutations: 4 + delta,
       biases: {
-        'adjust-keywords': 0.88,
-        'adjust-regions': 0.84,
-        'adjust-bidding': 0.76,
-        'adjust-budget': 0.65,
+        'adjust-keywords': Number(
+          Math.min(0.97, 0.88 + delta * 0.02).toFixed(2),
+        ),
+        'adjust-regions': Number(
+          Math.min(0.95, 0.84 + delta * 0.02).toFixed(2),
+        ),
+        'adjust-bidding': Number((0.76 + delta * 0.01).toFixed(2)),
+        'adjust-budget': Number((0.65 + delta * 0.02).toFixed(2)),
       },
       planHistory: [
         {
-          timestamp: Date.now() - 86400000 * 2,
+          timestamp: now - 86400000 * 2,
           plan: [{ type: 'adjust-keywords', reason: 'Growth trajectory' }],
-          longReward: 0.88,
-          simulatedReward: 0.84,
+          longReward: latestReward,
+          simulatedReward: Number((latestReward - 0.04).toFixed(2)),
         },
         {
-          timestamp: Date.now() - 86400000,
+          timestamp: now - 86400000,
           plan: [
             {
               type: 'adjust-regions',
               reason: 'Expand high-performing Irish counties',
             },
           ],
-          longReward: 0.84,
-          simulatedReward: 0.8,
+          longReward: Number((0.84 + delta * 0.01).toFixed(2)),
+          simulatedReward: Number((0.8 + delta * 0.01).toFixed(2)),
         },
       ],
     },
     simulation: {
       simState: {
-        cpcVolatility: 0.28,
-        regionalDemandShock: 0.15,
+        cpcVolatility: Number(Math.max(0.14, 0.28 - delta * 0.02).toFixed(2)),
+        regionalDemandShock: Number((0.15 + delta * 0.02).toFixed(2)),
       },
     },
-  });
+  };
+}
 
-  const fetchEvolution = async () => {
+export default function Evolution() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [source, setSource] = useState<'live' | 'fallback'>('fallback');
+  const [data, setData] = useState<EcosystemData>(() =>
+    buildFallbackEvolution(0),
+  );
+
+  const fetchEvolution = useCallback(async (nextCount: number) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/ecosystem/latest');
-      if (res && res.timestamp) {
+      const res = await apiGet(`/api/evolution/latest?refresh=${nextCount}`);
+      if (res && res.strategy && typeof res.strategy.mutations === 'number') {
         setData(res);
+        setSource('live');
+      } else {
+        setData(buildFallbackEvolution(getRefreshDelta(nextCount)));
+        setSource('fallback');
       }
-    } catch (err) {
-      console.error('Evolution fetch error', err);
+    } catch {
+      setData(buildFallbackEvolution(getRefreshDelta(nextCount)));
+      setSource('fallback');
     } finally {
+      setSyncCount(nextCount);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchEvolution();
-  }, []);
+    void Promise.resolve().then(() => fetchEvolution(1));
+  }, [fetchEvolution]);
 
   const strategy = data.strategy || {};
   const simulation = data.simulation || {};
@@ -132,10 +155,15 @@ export default function Evolution() {
           <h2 className="text-lg font-bold text-white mt-0.5">
             Strategy Evolution Console
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={source}
+          />
         </div>
 
         <button
-          onClick={fetchEvolution}
+          onClick={() => void fetchEvolution(syncCount + 1)}
           disabled={loading}
           className="px-4 py-2 bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
         >

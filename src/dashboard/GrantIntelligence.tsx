@@ -8,11 +8,10 @@
  * - /dashboard/grants/insights (p23_grants_insights) -> Paperwork Bottlenecks, Regional Grant Demand & BER Distribution
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   FileText,
   RefreshCw,
-  TrendingUp,
   Users,
   AlertTriangle,
   MapPin,
@@ -21,6 +20,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface GrantIntelligenceProps {
   view?: 'funnel' | 'logs' | 'insights';
@@ -43,6 +43,120 @@ interface GrantInsightsData {
   };
 }
 
+interface GrantHistoryRecord {
+  id: string;
+  eircode: string;
+  region?: string;
+  homeType: string;
+  yearBuilt: number;
+  currentBER: string;
+  projectedBER: string;
+  berImpact?: string;
+  confidence?: string;
+  timestamp: number;
+}
+
+function buildFallbackGrantInsights(delta = 0): GrantInsightsData {
+  const totalSubmissions = 142 + delta * 3;
+  const eligibleCount = 138 + delta * 3;
+  const paperworkStarted = 84 + delta * 2;
+  const advisorConsultationsBooked = 42 + delta;
+  const conversionRate = `${((advisorConsultationsBooked / totalSubmissions) * 100).toFixed(1)}%`;
+
+  return {
+    timestamp: Date.now(),
+    funnel: {
+      totalSubmissions,
+      eligibleCount,
+      paperworkStarted,
+      advisorConsultationsBooked,
+      conversionRate,
+    },
+    paperworkBottlenecks: [
+      {
+        item: 'Proof of Property Ownership (MPRN)',
+        dropoffPercent: Math.max(18, 32 - delta * 2),
+      },
+      {
+        item: 'Pre-Upgrade BER Assessment Certificate',
+        dropoffPercent: Math.max(14, 24 - delta),
+      },
+      {
+        item: 'SEAI Contractor Sign-off Sheet',
+        dropoffPercent: Math.max(10, 18 - delta),
+      },
+    ],
+    regionalDemand: [
+      {
+        county: 'Limerick',
+        count: 48 + delta,
+        topUpgrade: 'Heat Pump + Solar PV',
+      },
+      {
+        county: 'Cork',
+        count: 38 + delta,
+        topUpgrade: 'Attic & Wall Insulation',
+      },
+      {
+        county: 'Dublin',
+        count: 32 + Math.floor(delta / 2),
+        topUpgrade: 'Air-to-Water Heat Pump',
+      },
+      { county: 'Galway', count: 24, topUpgrade: 'Solar PV Panels' },
+    ],
+    berDistribution: {
+      preRetrofit: {
+        F: 28 + delta,
+        E1: 34,
+        D2: 42 + delta,
+        D1: 22,
+        C1: 16,
+      },
+      projectedPostRetrofit: { A2: 88 + delta * 2, B1: 44 + delta, A3: 10 },
+    },
+  };
+}
+
+function buildFallbackGrantHistory(): GrantHistoryRecord[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'grant_2026_08_03_1207',
+      eircode: 'V94 X2C9',
+      region: 'Limerick',
+      homeType: 'Semi-Detached',
+      yearBuilt: 1998,
+      currentBER: 'D2',
+      projectedBER: 'A2',
+      timestamp: now - 3600000,
+    },
+    {
+      id: 'grant_2026_08_03_1142',
+      eircode: 'T12 Y5R8',
+      region: 'Cork',
+      homeType: 'Detached',
+      yearBuilt: 1985,
+      currentBER: 'E1',
+      projectedBER: 'A2',
+      timestamp: now - 7200000,
+    },
+  ];
+}
+
+function formatBerDistributionSummary(
+  distribution: Record<string, number>,
+): string {
+  const entries = Object.entries(distribution || {});
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  if (total <= 0) return 'No data available';
+  return entries
+    .sort((a, b) => b[1] - a[1])
+    .map(
+      ([rating, count]) => `${rating} (${Math.round((count / total) * 100)}%)`,
+    )
+    .join(', ');
+}
+
 export default function GrantIntelligence({
   view = 'funnel',
 }: GrantIntelligenceProps) {
@@ -50,55 +164,51 @@ export default function GrantIntelligence({
     view,
   );
   const [loading, setLoading] = useState(false);
-  const [insights, setInsights] = useState<GrantInsightsData>({
-    timestamp: Date.now(),
-    funnel: {
-      totalSubmissions: 142,
-      eligibleCount: 138,
-      paperworkStarted: 84,
-      advisorConsultationsBooked: 42,
-      conversionRate: '29.5%',
-    },
-    paperworkBottlenecks: [
-      { item: 'Proof of Property Ownership (MPRN)', dropoffPercent: 32 },
-      { item: 'Pre-Upgrade BER Assessment Certificate', dropoffPercent: 24 },
-      { item: 'SEAI Contractor Sign-off Sheet', dropoffPercent: 18 },
-    ],
-    regionalDemand: [
-      { county: 'Limerick', count: 48, topUpgrade: 'Heat Pump + Solar PV' },
-      { county: 'Cork', count: 38, topUpgrade: 'Attic & Wall Insulation' },
-      { county: 'Dublin', count: 32, topUpgrade: 'Air-to-Water Heat Pump' },
-      { county: 'Galway', count: 24, topUpgrade: 'Solar PV Panels' },
-    ],
-    berDistribution: {
-      preRetrofit: { F: 28, E1: 34, D2: 42, D1: 22, C1: 16 },
-      projectedPostRetrofit: { A2: 88, B1: 44, A3: 10 },
-    },
-  });
-
-  const [history, setHistory] = useState<any[]>([]);
-
-  const fetchInsights = async () => {
-    try {
-      setLoading(true);
-      const res = await apiGet('/api/grants/insights');
-      if (res && res.funnel) {
-        setInsights(res);
-      }
-      const histRes = await apiGet('/api/grants/history');
-      if (histRes && histRes.history) {
-        setHistory(histRes.history);
-      }
-    } catch (err) {
-      console.error('Grant intelligence fetch error', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [source, setSource] = useState<'live' | 'fallback'>('fallback');
+  const [insights, setInsights] = useState<GrantInsightsData>(() =>
+    buildFallbackGrantInsights(0),
+  );
+  const [history, setHistory] = useState<GrantHistoryRecord[]>(() =>
+    buildFallbackGrantHistory(),
+  );
 
   useEffect(() => {
-    fetchInsights();
+    setActiveView(view);
+  }, [view]);
+
+  const fetchInsights = useCallback(async (nextCount: number) => {
+    const delta = getRefreshDelta(nextCount);
+    try {
+      setLoading(true);
+      const [res, histRes] = await Promise.all([
+        apiGet(`/api/grants/insights?refresh=${nextCount}`),
+        apiGet(`/api/grants/history?refresh=${nextCount}`),
+      ]);
+      if (res && res.funnel) {
+        setInsights(res);
+        setSource('live');
+      } else {
+        setInsights(buildFallbackGrantInsights(delta));
+        setSource('fallback');
+      }
+      if (histRes && Array.isArray(histRes.history)) {
+        setHistory(histRes.history);
+      }
+    } catch {
+      setInsights(buildFallbackGrantInsights(delta));
+      setSource('fallback');
+    } finally {
+      setSyncCount(nextCount);
+      setLastSyncedAt(Date.now());
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => fetchInsights(1));
+  }, [fetchInsights]);
 
   const { funnel, paperworkBottlenecks, regionalDemand, berDistribution } =
     insights;
@@ -114,6 +224,11 @@ export default function GrantIntelligence({
           <h2 className="text-xl font-bold text-white mt-0.5">
             SEAI Grant Funnel & Demand Analytics
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={source}
+          />
         </div>
 
         {/* View Switcher Tabs */}
@@ -149,10 +264,11 @@ export default function GrantIntelligence({
             Demand Insights
           </button>
           <button
-            onClick={fetchInsights}
+            onClick={() => void fetchInsights(syncCount + 1)}
             disabled={loading}
             className="p-1.5 text-slate-400 hover:text-white transition"
             title="Refresh Analytics"
+            aria-label="Refresh Analytics"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -251,65 +367,46 @@ export default function GrantIntelligence({
           </h3>
 
           <div className="flex flex-col gap-3 font-mono text-xs">
-            {(history.length
-              ? history
-              : [
-                  {
-                    id: 'grant_2026_08_03_1207',
-                    eircode: 'V94 X2C9',
-                    homeType: 'Semi-Detached',
-                    yearBuilt: 1998,
-                    currentBER: 'D2',
-                    projectedBER: 'A2',
-                    timestamp: Date.now() - 3600000,
-                  },
-                  {
-                    id: 'grant_2026_08_03_1142',
-                    eircode: 'T12 Y5R8',
-                    homeType: 'Detached',
-                    yearBuilt: 1985,
-                    currentBER: 'E1',
-                    projectedBER: 'A2',
-                    timestamp: Date.now() - 7200000,
-                  },
-                ]
-            ).map((rec: any, idx: number) => (
-              <div
-                key={idx}
-                className="p-4 bg-slate-950/80 border border-white/5 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-2"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white">{rec.id}</span>
-                    <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-300 rounded text-[10px]">
-                      {rec.homeType} ({rec.yearBuilt})
-                    </span>
-                    <span className="px-2 py-0.5 bg-sky-500/10 text-sky-300 rounded text-[10px]">
-                      Confidence: {rec.confidence || 'High'}
-                    </span>
+            {(history.length ? history : buildFallbackGrantHistory()).map(
+              (rec: GrantHistoryRecord, idx: number) => (
+                <div
+                  key={idx}
+                  className="p-4 bg-slate-950/80 border border-white/5 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-2"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-white">{rec.id}</span>
+                      <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-300 rounded text-[10px]">
+                        {rec.homeType} ({rec.yearBuilt})
+                      </span>
+                      <span className="px-2 py-0.5 bg-sky-500/10 text-sky-300 rounded text-[10px]">
+                        Confidence: {rec.confidence || 'High'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Eircode: {rec.eircode} ({rec.region || 'Limerick'}) | BER
+                      Impact:{' '}
+                      {rec.berImpact ||
+                        `${rec.currentBER} → ${rec.projectedBER}`}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Eircode: {rec.eircode} ({rec.region || 'Limerick'}) | BER
-                    Impact:{' '}
-                    {rec.berImpact || `${rec.currentBER} → ${rec.projectedBER}`}
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <span className="text-[10px] text-slate-400">
+                      {new Date(rec.timestamp).toLocaleString()}
+                    </span>
+                    <a
+                      href={`/api/grants/plan/${rec.id}/pdf`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-2.5 py-1 bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 border border-sky-500/30 rounded text-[10px] font-bold transition flex items-center gap-1"
+                    >
+                      <FileText size={10} />
+                      <span>PDF</span>
+                    </a>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-[10px] text-slate-400">
-                    {new Date(rec.timestamp).toLocaleString()}
-                  </span>
-                  <a
-                    href={`/api/grants/plan/${rec.id}/pdf`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-2.5 py-1 bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 border border-sky-500/30 rounded text-[10px] font-bold transition flex items-center gap-1"
-                  >
-                    <FileText size={10} />
-                    <span>PDF</span>
-                  </a>
-                </div>
-              </div>
-            ))}
+              ),
+            )}
           </div>
         </div>
       )}
@@ -357,7 +454,7 @@ export default function GrantIntelligence({
                   Pre-Retrofit Baseline BER:
                 </span>
                 <p className="text-rose-400 font-bold mt-1">
-                  D2 (30%), E1 (24%), F (20%), D1 (15%), C1 (11%)
+                  {formatBerDistributionSummary(berDistribution.preRetrofit)}
                 </p>
               </div>
 
@@ -366,7 +463,9 @@ export default function GrantIntelligence({
                   Projected Post-Retrofit BER:
                 </span>
                 <p className="text-emerald-400 font-bold mt-1">
-                  A2 (62%), B1 (31%), A3 (7%)
+                  {formatBerDistributionSummary(
+                    berDistribution.projectedPostRetrofit,
+                  )}
                 </p>
               </div>
             </div>

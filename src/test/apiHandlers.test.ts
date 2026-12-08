@@ -279,6 +279,19 @@ describe('Vercel Serverless API Handler Contracts', () => {
     }>().metrics;
     expect(retrofitMetrics.totalPdfsGenerated).toBe(94);
     expect(Array.isArray(retrofitMetrics.regionalDistribution)).toBe(true);
+
+    const grantRefresh = createMockReqRes({
+      method: 'GET',
+      url: '/api/grants/pdf-insights',
+      query: { refresh: '2' },
+    });
+    await pdfInsightsHandler(grantRefresh.req, grantRefresh.res);
+    expect(grantRefresh.getStatus()).toBe(200);
+    const refreshedPdf = grantRefresh.getJson<{
+      pdfMetrics: { totalGenerated: number; totalDownloaded: number };
+    }>();
+    expect(refreshedPdf.pdfMetrics.totalGenerated).toBe(144);
+    expect(refreshedPdf.pdfMetrics.totalDownloaded).toBe(89);
   });
 
   it('GET & POST /api/agents/dispatch handles squad/job dispatch and rejects DELETE', async () => {
@@ -625,5 +638,109 @@ describe('Vercel Serverless API Handler Contracts', () => {
     expect(
       (marlVote.getJson().consensus as { approved: boolean }).approved,
     ).toBe(true);
+  });
+
+  it('GET & POST /api/suite handles all Phase 15–28 Strategy & Retrofit routes', async () => {
+    const getRoutes: Array<[string, (json: Record<string, unknown>) => void]> =
+      [
+        [
+          'negotiation-latest',
+          (j) => expect(Array.isArray(j.votes)).toBe(true),
+        ],
+        [
+          'budget-latest',
+          (j) => expect(typeof j.recommendedShift).toBe('number'),
+        ],
+        ['watchdog-latest', (j) => expect(Array.isArray(j.alerts)).toBe(true)],
+        [
+          'landing-latest',
+          (j) => expect(Array.isArray(j.suggestions)).toBe(true),
+        ],
+        [
+          'ecosystem-latest',
+          (j) =>
+            expect(
+              typeof (j.strategy as Record<string, unknown>)
+                .increaseRetrofitLeads,
+            ).toBe('number'),
+        ],
+        [
+          'evolution-latest',
+          (j) =>
+            expect((j.strategy as { mutations: number }).mutations).toBe(5),
+        ],
+        [
+          'content-latest',
+          (j) => expect(String(j.contentDraft)).toContain('Pass #2'),
+        ],
+        [
+          'conflict-latest',
+          (j) =>
+            expect((j.conflict as { approvals: number }).approvals).toBe(2),
+        ],
+        [
+          'grants-funnel-insights',
+          (j) =>
+            expect(
+              (j.funnel as { totalSubmissions: number }).totalSubmissions,
+            ).toBe(145),
+        ],
+        ['grants-history', (j) => expect(Array.isArray(j.history)).toBe(true)],
+        [
+          'advisor-bookings',
+          (j) => expect(Array.isArray(j.bookings)).toBe(true),
+        ],
+        ['advisor-calendar', (j) => expect(Array.isArray(j.slots)).toBe(true)],
+        [
+          'homeowners-insights',
+          (j) =>
+            expect(
+              (j.metrics as { totalRegisteredHomeowners: number })
+                .totalRegisteredHomeowners,
+            ).toBe(126),
+        ],
+        [
+          'retrofit-insights',
+          (j) =>
+            expect(
+              (j.metrics as { totalPlansGenerated: number })
+                .totalPlansGenerated,
+            ).toBe(88),
+        ],
+        [
+          'contractors-pool',
+          (j) => expect(Array.isArray(j.contractors)).toBe(true),
+        ],
+        ['jobs-list', (j) => expect(Array.isArray(j.jobs)).toBe(true)],
+      ];
+
+    for (const [route, assertFn] of getRoutes) {
+      const call = createMockReqRes({
+        method: 'GET',
+        query: { route, refresh: '2' },
+      });
+      await suiteHandler(call.req, call.res);
+      expect(call.getStatus()).toBe(200);
+      expect(call.getJson().ok).toBe(true);
+      assertFn(call.getJson());
+    }
+
+    const confirmBooking = createMockReqRes({
+      method: 'POST',
+      query: { route: 'advisor-confirm' },
+      body: { booking_id: 'bkg_2026_09_301' },
+    });
+    await suiteHandler(confirmBooking.req, confirmBooking.res);
+    expect(confirmBooking.getStatus()).toBe(200);
+    expect(confirmBooking.getJson().status).toBe('confirmed');
+
+    const updateJob = createMockReqRes({
+      method: 'POST',
+      query: { route: 'jobs-update' },
+      body: { job_id: 'job_2026_09_501', status: 'in_progress' },
+    });
+    await suiteHandler(updateJob.req, updateJob.res);
+    expect(updateJob.getStatus()).toBe(200);
+    expect(updateJob.getJson().status).toBe('in_progress');
   });
 });

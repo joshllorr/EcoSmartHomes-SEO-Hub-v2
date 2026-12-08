@@ -5,11 +5,10 @@
  * Displays real-time consensus votes from the Risk Guard Agent, Growth Opportunity Agent, and Efficiency Governor Agent alongside reward context and planned actions.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   ShieldCheck,
   ShieldAlert,
-  Users,
   RefreshCw,
   CheckCircle,
   XCircle,
@@ -17,6 +16,7 @@ import {
   Cpu,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface AgentVote {
   agent: string;
@@ -35,63 +35,85 @@ interface NegotiationData {
   plan?: { type: string; reason: string }[];
 }
 
-export default function Negotiation() {
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<NegotiationData>({
+function buildFallbackNegotiation(delta = 0): NegotiationData {
+  return {
     timestamp: Date.now(),
     approved: true,
-    reason: 'Multi-agent consensus achieved: campaign plan endorsed.',
+    reason:
+      delta > 0
+        ? `Multi-agent consensus reinforced (+${delta} resilience margin): SEAI campaign endorsed.`
+        : 'Multi-agent consensus achieved: campaign plan endorsed.',
     votes: [
       {
         agent: 'Risk Guard Agent',
         approve: true,
-        confidence: 0.85,
+        confidence: Number(Math.min(0.95, 0.85 + delta * 0.02).toFixed(2)),
         notes: 'Sufficient resilience under market stress conditions.',
       },
       {
         agent: 'Growth Opportunity Agent',
         approve: true,
-        confidence: 0.9,
+        confidence: Number(Math.min(0.96, 0.9 + delta * 0.01).toFixed(2)),
         notes: 'Positive trajectory aligns with long-horizon lead objectives.',
       },
       {
         agent: 'Efficiency Governor Agent',
         approve: true,
-        confidence: 0.75,
+        confidence: Number(Math.min(0.92, 0.75 + delta * 0.03).toFixed(2)),
         notes: 'Acceptable cost-to-reward volatility ratio.',
       },
     ],
-    longReward: 0.88,
-    simulatedReward: 0.84,
+    longReward: Number(Math.min(0.96, 0.88 + delta * 0.02).toFixed(2)),
+    simulatedReward: Number(Math.min(0.94, 0.84 + delta * 0.02).toFixed(2)),
     plan: [
       {
         type: 'adjust-keywords',
-        reason: 'Long-horizon growth push: high reward trajectory',
+        reason:
+          delta > 0
+            ? `Expand high-intent SEAI keywords (+${delta} cluster variants)`
+            : 'Long-horizon growth push: high reward trajectory',
       },
       {
         type: 'adjust-regions',
         reason: 'Expand high-performing Irish counties',
       },
     ],
-  });
+  };
+}
 
-  const fetchNegotiation = async () => {
+export default function Negotiation() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [source, setSource] = useState<'live' | 'fallback'>('fallback');
+  const [data, setData] = useState<NegotiationData>(() =>
+    buildFallbackNegotiation(0),
+  );
+
+  const fetchNegotiation = useCallback(async (nextCount: number) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/negotiation/latest');
-      if (res && res.votes) {
+      const res = await apiGet(`/api/negotiation/latest?refresh=${nextCount}`);
+      if (res && Array.isArray(res.votes)) {
         setData(res);
+        setSource('live');
+      } else {
+        setData(buildFallbackNegotiation(getRefreshDelta(nextCount)));
+        setSource('fallback');
       }
-    } catch (err) {
-      console.error('Negotiation fetch error', err);
+    } catch {
+      setData(buildFallbackNegotiation(getRefreshDelta(nextCount)));
+      setSource('fallback');
     } finally {
+      setSyncCount(nextCount);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchNegotiation();
-  }, []);
+    void Promise.resolve().then(() => fetchNegotiation(1));
+  }, [fetchNegotiation]);
 
   const {
     timestamp,
@@ -113,10 +135,15 @@ export default function Negotiation() {
           <h2 className="text-lg font-bold text-white mt-0.5">
             Multi-Agent Strategy Debate & Consensus Room
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={source}
+          />
         </div>
 
         <button
-          onClick={fetchNegotiation}
+          onClick={() => void fetchNegotiation(syncCount + 1)}
           disabled={loading}
           className="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
         >

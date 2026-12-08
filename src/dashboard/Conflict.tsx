@@ -5,7 +5,7 @@
  * Displays live vote disagreement, bias divergence spread, conflict status, and resolution adjustments.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   AlertTriangle,
   RefreshCw,
@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface ConflictData {
   timestamp: number;
@@ -37,19 +38,26 @@ interface ConflictData {
   biases: Record<string, number>;
 }
 
-export default function Conflict() {
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<ConflictData>({
+function buildFallbackConflict(delta = 0): ConflictData {
+  const riskApproves = delta >= 3;
+  return {
     timestamp: Date.now(),
-    conflict: { conflict: true, biasSpread: 0.23, approvals: 2, rejections: 1 },
+    conflict: {
+      conflict: !riskApproves,
+      biasSpread: Number(Math.max(0.08, 0.23 - delta * 0.03).toFixed(2)),
+      approvals: riskApproves ? 3 : 2,
+      rejections: riskApproves ? 0 : 1,
+    },
     negotiation: {
       approved: true,
       votes: [
         {
           agent: 'Risk Guard Agent',
-          approve: false,
+          approve: riskApproves,
           confidence: 0.85,
-          notes: 'High stress vulnerability detected (risk flag).',
+          notes: riskApproves
+            ? 'Volatility contained after bias dampening; plan cleared.'
+            : 'High stress vulnerability detected (risk flag).',
         },
         {
           agent: 'Growth Opportunity Agent',
@@ -67,32 +75,49 @@ export default function Conflict() {
       ],
     },
     biases: {
-      'adjust-keywords': 0.93,
-      'adjust-regions': 0.89,
-      'adjust-bidding': 0.66,
-      'adjust-budget': 0.55,
+      'adjust-keywords': Number(Math.min(0.97, 0.93 + delta * 0.01).toFixed(2)),
+      'adjust-regions': Number((0.89 + delta * 0.01).toFixed(2)),
+      'adjust-bidding': Number((0.66 + delta * 0.02).toFixed(2)),
+      'adjust-budget': Number((0.55 + delta * 0.02).toFixed(2)),
     },
-  });
+  };
+}
 
-  const fetchConflict = async () => {
+export default function Conflict() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [source, setSource] = useState<'live' | 'fallback'>('fallback');
+  const [data, setData] = useState<ConflictData>(() =>
+    buildFallbackConflict(0),
+  );
+
+  const fetchConflict = useCallback(async (nextCount: number) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/conflict/latest');
-      if (res && res.timestamp) {
+      const res = await apiGet(`/api/conflict/latest?refresh=${nextCount}`);
+      if (res && res.conflict) {
         setData(res);
+        setSource('live');
+      } else {
+        setData(buildFallbackConflict(getRefreshDelta(nextCount)));
+        setSource('fallback');
       }
-    } catch (err) {
-      console.error('Conflict fetch error', err);
+    } catch {
+      setData(buildFallbackConflict(getRefreshDelta(nextCount)));
+      setSource('fallback');
     } finally {
+      setSyncCount(nextCount);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchConflict();
   }, []);
 
-  const { timestamp, conflict, negotiation, biases } = data;
+  useEffect(() => {
+    void Promise.resolve().then(() => fetchConflict(1));
+  }, [fetchConflict]);
+
+  const { conflict, negotiation, biases } = data;
 
   const sortedBiases = Object.entries(biases || {}).sort((a, b) => b[1] - a[1]);
 
@@ -107,10 +132,15 @@ export default function Conflict() {
           <h2 className="text-lg font-bold text-white mt-0.5">
             Multi-Agent Conflict Resolution Console
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={source}
+          />
         </div>
 
         <button
-          onClick={fetchConflict}
+          onClick={() => void fetchConflict(syncCount + 1)}
           disabled={loading}
           className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
         >

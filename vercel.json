@@ -142,6 +142,78 @@
       "destination": "/api/suite?route=simulation-latest"
     },
     {
+      "source": "/api/negotiation/latest",
+      "destination": "/api/suite?route=negotiation-latest"
+    },
+    {
+      "source": "/api/budget/latest",
+      "destination": "/api/suite?route=budget-latest"
+    },
+    {
+      "source": "/api/watchdog/latest",
+      "destination": "/api/suite?route=watchdog-latest"
+    },
+    {
+      "source": "/api/landing/latest",
+      "destination": "/api/suite?route=landing-latest"
+    },
+    {
+      "source": "/api/ecosystem/latest",
+      "destination": "/api/suite?route=ecosystem-latest"
+    },
+    {
+      "source": "/api/evolution/latest",
+      "destination": "/api/suite?route=evolution-latest"
+    },
+    {
+      "source": "/api/content/latest",
+      "destination": "/api/suite?route=content-latest"
+    },
+    {
+      "source": "/api/conflict/latest",
+      "destination": "/api/suite?route=conflict-latest"
+    },
+    {
+      "source": "/api/grants/insights",
+      "destination": "/api/suite?route=grants-funnel-insights"
+    },
+    {
+      "source": "/api/grants/history",
+      "destination": "/api/suite?route=grants-history"
+    },
+    {
+      "source": "/api/advisor/bookings",
+      "destination": "/api/suite?route=advisor-bookings"
+    },
+    {
+      "source": "/api/advisor/calendar",
+      "destination": "/api/suite?route=advisor-calendar"
+    },
+    {
+      "source": "/api/advisor/confirm",
+      "destination": "/api/suite?route=advisor-confirm"
+    },
+    {
+      "source": "/api/homeowners/insights",
+      "destination": "/api/suite?route=homeowners-insights"
+    },
+    {
+      "source": "/api/retrofit/insights",
+      "destination": "/api/suite?route=retrofit-insights"
+    },
+    {
+      "source": "/api/contractors",
+      "destination": "/api/suite?route=contractors-pool"
+    },
+    {
+      "source": "/api/jobs",
+      "destination": "/api/suite?route=jobs-list"
+    },
+    {
+      "source": "/api/jobs/update",
+      "destination": "/api/suite?route=jobs-update"
+    },
+    {
       "source": "/api/agents/:match*",
       "destination": "/api/agents/dispatch"
     },

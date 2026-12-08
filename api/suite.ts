@@ -64,6 +64,24 @@ function resolveRoute(req: VercelRequest): string {
     '/api/growth/history': 'growth-history',
     '/api/strategy/history': 'strategy-history',
     '/api/simulation/latest': 'simulation-latest',
+    '/api/negotiation/latest': 'negotiation-latest',
+    '/api/budget/latest': 'budget-latest',
+    '/api/watchdog/latest': 'watchdog-latest',
+    '/api/landing/latest': 'landing-latest',
+    '/api/ecosystem/latest': 'ecosystem-latest',
+    '/api/evolution/latest': 'evolution-latest',
+    '/api/content/latest': 'content-latest',
+    '/api/conflict/latest': 'conflict-latest',
+    '/api/grants/insights': 'grants-funnel-insights',
+    '/api/grants/history': 'grants-history',
+    '/api/advisor/bookings': 'advisor-bookings',
+    '/api/advisor/calendar': 'advisor-calendar',
+    '/api/advisor/confirm': 'advisor-confirm',
+    '/api/homeowners/insights': 'homeowners-insights',
+    '/api/retrofit/insights': 'retrofit-insights',
+    '/api/contractors': 'contractors-pool',
+    '/api/jobs': 'jobs-list',
+    '/api/jobs/update': 'jobs-update',
   };
   return map[url] || '';
 }
@@ -86,6 +104,101 @@ interface PostInstallRecord {
   seaiApproval: { status: string };
   seaiPayment: { status: string; amount: number };
 }
+
+interface AdvisorBookingRecord {
+  booking_id: string;
+  grant_id: string;
+  name: string;
+  email: string;
+  phone: string;
+  date: string;
+  time: string;
+  eircode: string;
+  status: 'pending' | 'confirmed' | 'completed';
+  createdAt: number;
+}
+
+interface RetrofitJobRecord {
+  job_id: string;
+  task: string;
+  status: 'scheduled' | 'in_progress' | 'completed';
+  scheduledDate: string;
+  scheduledTime: string;
+  contractorName: string;
+  homeowner_id: string;
+}
+
+const seedAdvisorBookings = (): AdvisorBookingRecord[] => {
+  const now = Date.now();
+  return [
+    {
+      booking_id: 'bkg_2026_09_301',
+      grant_id: 'grant_2026_08_03_1207',
+      name: "Sarah O'Connor",
+      email: 'sarah.oconnor@limerickhome.ie',
+      phone: '087-412-8891',
+      date: '2026-12-10',
+      time: '10:00',
+      eircode: 'V94 X2C9',
+      status: 'pending',
+      createdAt: now - 3600000 * 4,
+    },
+    {
+      booking_id: 'bkg_2026_09_302',
+      grant_id: 'grant_2026_08_03_1142',
+      name: 'Liam Murphy',
+      email: 'liam.murphy@corkmail.ie',
+      phone: '086-918-4420',
+      date: '2026-12-10',
+      time: '14:00',
+      eircode: 'T12 Y5R8',
+      status: 'confirmed',
+      createdAt: now - 3600000 * 9,
+    },
+    {
+      booking_id: 'bkg_2026_09_303',
+      grant_id: 'grant_2026_08_03_1095',
+      name: 'Aoife Ryan',
+      email: 'aoife.ryan@ennis.ie',
+      phone: '085-774-2301',
+      date: '2026-12-11',
+      time: '11:30',
+      eircode: 'V95 K4P2',
+      status: 'pending',
+      createdAt: now - 3600000 * 14,
+    },
+  ];
+};
+
+const seedRetrofitJobs = (): RetrofitJobRecord[] => [
+  {
+    job_id: 'job_2026_09_501',
+    task: 'Air-to-Water Heat Pump Installation (11kW)',
+    status: 'scheduled',
+    scheduledDate: '2026-12-12',
+    scheduledTime: '08:30',
+    contractorName: 'GreenHeat Solutions',
+    homeowner_id: 'V94 X2C9 (Limerick)',
+  },
+  {
+    job_id: 'job_2026_09_502',
+    task: 'Rooftop Solar PV Array (6.4kWp + 5kWh Battery)',
+    status: 'in_progress',
+    scheduledDate: '2026-12-09',
+    scheduledTime: '09:00',
+    contractorName: 'EcoSolar & Electric',
+    homeowner_id: 'T12 Y5R8 (Cork)',
+  },
+  {
+    job_id: 'job_2026_09_503',
+    task: 'Attic & Pumped Cavity Wall Insulation Upgrade',
+    status: 'completed',
+    scheduledDate: '2026-12-06',
+    scheduledTime: '10:30',
+    contractorName: 'Munster Retrofit',
+    homeowner_id: 'V95 K4P2 (Clare)',
+  },
+];
 
 const seedSubmissions = (): GrantSubmissionRecord[] => {
   const now = Date.now();
@@ -197,6 +310,8 @@ const seedPostInstalls = (): PostInstallRecord[] => [
 const suiteState = {
   submissions: seedSubmissions(),
   postInstalls: seedPostInstalls(),
+  advisorBookings: seedAdvisorBookings(),
+  retrofitJobs: seedRetrofitJobs(),
   orchestrator: {
     lastRun: Date.now(),
     cycles: 124,
@@ -1252,6 +1367,813 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           simulatedReward: Number(
             Math.min(0.94, 0.84 + delta * 0.02).toFixed(2),
           ),
+        });
+      }
+
+      case 'negotiation-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const riskConf = Number(Math.min(0.95, 0.85 + delta * 0.02).toFixed(2));
+        const growthConf = Number(
+          Math.min(0.96, 0.9 + delta * 0.01).toFixed(2),
+        );
+        const effConf = Number(Math.min(0.92, 0.75 + delta * 0.03).toFixed(2));
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          approved: true,
+          reason:
+            delta > 0
+              ? `Multi-agent consensus reinforced (+${delta} resilience margin): SEAI campaign endorsed.`
+              : 'Multi-agent consensus achieved: campaign plan endorsed.',
+          votes: [
+            {
+              agent: 'Risk Guard Agent',
+              approve: true,
+              confidence: riskConf,
+              notes: 'Sufficient resilience under market stress conditions.',
+            },
+            {
+              agent: 'Growth Opportunity Agent',
+              approve: true,
+              confidence: growthConf,
+              notes:
+                'Positive trajectory aligns with long-horizon lead objectives.',
+            },
+            {
+              agent: 'Efficiency Governor Agent',
+              approve: true,
+              confidence: effConf,
+              notes: 'Acceptable cost-to-reward volatility ratio.',
+            },
+          ],
+          longReward: Number(Math.min(0.96, 0.88 + delta * 0.02).toFixed(2)),
+          simulatedReward: Number(
+            Math.min(0.94, 0.84 + delta * 0.02).toFixed(2),
+          ),
+          plan: [
+            {
+              type: 'adjust-keywords',
+              reason:
+                delta > 0
+                  ? `Expand high-intent SEAI keywords (+${delta} cluster variants)`
+                  : 'Long-horizon growth push: high reward trajectory',
+            },
+            {
+              type: 'adjust-regions',
+              reason: 'Expand high-performing Irish counties (Limerick, Cork)',
+            },
+          ],
+        });
+      }
+
+      case 'budget-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const shift = Number((0.1 + delta * 0.02).toFixed(2));
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          longReward: Number(Math.min(0.96, 0.88 + delta * 0.02).toFixed(2)),
+          simulatedReward: Number(
+            Math.min(0.94, 0.84 + delta * 0.02).toFixed(2),
+          ),
+          negotiation: {
+            approved: true,
+            reason: 'Multi-agent consensus achieved: campaign plan endorsed.',
+            votes: [
+              {
+                agent: 'Risk Guard Agent',
+                approve: true,
+                confidence: Number(
+                  Math.min(0.95, 0.85 + delta * 0.02).toFixed(2),
+                ),
+              },
+              {
+                agent: 'Growth Opportunity Agent',
+                approve: true,
+                confidence: Number(
+                  Math.min(0.96, 0.9 + delta * 0.01).toFixed(2),
+                ),
+              },
+              {
+                agent: 'Efficiency Governor Agent',
+                approve: true,
+                confidence: Number(
+                  Math.min(0.92, 0.75 + delta * 0.03).toFixed(2),
+                ),
+              },
+            ],
+          },
+          recommendedShift: shift,
+          reason: `Strong real + simulated reward. Agents approve increasing budget by +${(shift * 100).toFixed(0)}%.`,
+        });
+      }
+
+      case 'watchdog-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const backlinks = 24 + delta * 2;
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          alerts: [
+            `Competitor SERP Rank monitored: #2 (${backlinks} inbound links tracked)`,
+            `Backlink profile delta: 18 -> ${backlinks} links (+${6 + delta * 2} new links)`,
+            'Competitor updated landing page content structure (H1 & CTAs modified).',
+            delta > 0
+              ? `Fresh SEAI landing schema diff detected on pass #${refresh}.`
+              : 'Competitor modified target keyword posture.',
+          ],
+          snapshot: {
+            rank: 2,
+            backlinks,
+            keywords: [
+              'seai grant retrofit',
+              'heat pump cost ireland',
+              'solar pv limerick',
+            ],
+            contentHash: `hash-${849204 + refresh * 17}`,
+          },
+        });
+      }
+
+      case 'landing-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const scrollDepth = Number(
+          Math.min(0.68, 0.42 + delta * 0.03).toFixed(2),
+        );
+        const clickConcentration = Number(
+          Math.min(0.55, 0.28 + delta * 0.02).toFixed(2),
+        );
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          suggestions: [
+            'Increase above-the-fold clarity — users are not scrolling past the main hero.',
+            'Add stronger call-to-action buttons or reposition key SEAI grant calculator CTAs.',
+            'Competitors have stronger content — consider adding FAQs, trust badges, or clearer SEAI grant value props.',
+            delta > 0
+              ? `Cycle #${refresh}: surface Limerick V94 local grant turnaround stats beside primary form.`
+              : 'High CPC volatility detected — improve landing page quality score and keyword relevance to reduce cost.',
+          ],
+          heatmap: { scrollDepth, clickConcentration },
+          fusion: {
+            contentQuality: Number(
+              Math.min(0.89, 0.65 + delta * 0.03).toFixed(2),
+            ),
+            competitorContentQuality: 0.82,
+          },
+          simState: {
+            cpcVolatility: Number(
+              Math.max(0.14, 0.28 - delta * 0.02).toFixed(2),
+            ),
+            regionalDemandShock: Number((0.15 + delta * 0.02).toFixed(2)),
+          },
+          negotiation: {
+            approved: true,
+            votes: [
+              { agent: 'Risk Guard Agent', approve: true, confidence: 0.85 },
+              {
+                agent: 'Growth Opportunity Agent',
+                approve: true,
+                confidence: 0.9,
+              },
+              {
+                agent: 'Efficiency Governor Agent',
+                approve: true,
+                confidence: 0.75,
+              },
+            ],
+          },
+        });
+      }
+
+      case 'ecosystem-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const backlinks = 24 + delta * 2;
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          heatmap: {
+            scrollDepth: Number(Math.min(0.68, 0.42 + delta * 0.03).toFixed(2)),
+            clickConcentration: Number(
+              Math.min(0.55, 0.28 + delta * 0.02).toFixed(2),
+            ),
+          },
+          fusion: {
+            rank: 2,
+            backlinks,
+            keywords: [
+              'seai grant retrofit',
+              'heat pump cost ireland',
+              'solar pv limerick',
+            ],
+          },
+          growth: {
+            bias: delta >= 2 ? 'aggressive-expansion' : 'balanced',
+            backlinkTrend: 'up',
+            heatmapTrend: 'strong-up',
+          },
+          strategy: {
+            increaseRetrofitLeads: Number((0.2 + delta * 0.02).toFixed(2)),
+            growLimerickDemand: Number((0.15 + delta * 0.02).toFixed(2)),
+            reduceCPCVolatility: 0.1,
+          },
+          simulation: {
+            simState: {
+              cpcVolatility: Number(
+                Math.max(0.14, 0.28 - delta * 0.02).toFixed(2),
+              ),
+              regionalDemandShock: Number((0.15 + delta * 0.02).toFixed(2)),
+            },
+          },
+          negotiation: {
+            approved: true,
+            reason: 'Multi-agent consensus achieved: campaign plan endorsed.',
+            votes: [
+              { agent: 'Risk Guard Agent', approve: true, confidence: 0.85 },
+              {
+                agent: 'Growth Opportunity Agent',
+                approve: true,
+                confidence: 0.9,
+              },
+              {
+                agent: 'Efficiency Governor Agent',
+                approve: true,
+                confidence: 0.75,
+              },
+            ],
+          },
+          budget: {
+            recommendedShift: Number((0.1 + delta * 0.02).toFixed(2)),
+            reason: 'Strong real + simulated reward.',
+          },
+          watchdog: {
+            alerts: [
+              `Competitor SERP Rank shifted: #4 -> #2 (${backlinks} backlinks)`,
+              `Backlink profile delta: 18 -> ${backlinks} links`,
+            ],
+          },
+          landing: {
+            suggestions: [
+              'Increase above-the-fold clarity',
+              'Add stronger call-to-action buttons',
+            ],
+          },
+        });
+      }
+
+      case 'evolution-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const now = Date.now();
+        const mutations = 4 + delta;
+        const latestReward = Number(
+          Math.min(0.97, 0.88 + delta * 0.02).toFixed(2),
+        );
+        return res.status(200).json({
+          ok: true,
+          timestamp: now,
+          strategy: {
+            mutations,
+            biases: {
+              'adjust-keywords': Number(
+                Math.min(0.97, 0.88 + delta * 0.02).toFixed(2),
+              ),
+              'adjust-regions': Number(
+                Math.min(0.95, 0.84 + delta * 0.02).toFixed(2),
+              ),
+              'adjust-bidding': Number((0.76 + delta * 0.01).toFixed(2)),
+              'adjust-budget': Number((0.65 + delta * 0.02).toFixed(2)),
+            },
+            planHistory: [
+              {
+                timestamp: now - 86400000 * 2,
+                plan: [
+                  {
+                    type: 'adjust-keywords',
+                    reason: 'Growth trajectory across SEAI grant terms',
+                  },
+                ],
+                longReward: latestReward,
+                simulatedReward: Number((latestReward - 0.04).toFixed(2)),
+              },
+              {
+                timestamp: now - 86400000,
+                plan: [
+                  {
+                    type: 'adjust-regions',
+                    reason: 'Expand high-performing Irish counties',
+                  },
+                ],
+                longReward: Number((0.84 + delta * 0.01).toFixed(2)),
+                simulatedReward: Number((0.8 + delta * 0.01).toFixed(2)),
+              },
+            ],
+          },
+          simulation: {
+            simState: {
+              cpcVolatility: Number(
+                Math.max(0.14, 0.28 - delta * 0.02).toFixed(2),
+              ),
+              regionalDemandShock: Number((0.15 + delta * 0.02).toFixed(2)),
+            },
+          },
+        });
+      }
+
+      case 'content-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const draftAngles = [
+          'Limerick & Munster Heat Pump + Solar PV Grants (Cycle Baseline)',
+          'Cork & Limerick Deep Retrofit SEAI One-Stop-Shop Guide',
+          'Smart Battery Storage + Evening Tariff Optimization for Irish Homes',
+          'Pre-1995 Cavity & External Wall Insulation BER A2 Roadmap',
+        ];
+        const angle = draftAngles[delta % draftAngles.length];
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          contentDraft: `## Cut Your Energy Bills With Smarter Home Upgrades\n*Focus Angle: ${angle} (Pass #${refresh})*\n\n### Clear, Fast Benefits\nHomeowners across Ireland choose EcoSmartHomes for **quick savings**, **comfort upgrades**, and **SEAI-verified local expertise**.\n\n### What Competitors Don't Tell You\n- Hidden costs in uncoordinated retrofit planning\n- Incorrect pump sizing that limits BER uplift\n- Missed SEAI grants due to missing pre/post BER paperwork\n\n### Ready to Improve Your Home?\nBook a free SEAI comfort & grant assessment today.`,
+          fusion: {
+            contentQuality: Number(
+              Math.min(0.92, 0.65 + delta * 0.04).toFixed(2),
+            ),
+            competitorContentQuality: 0.82,
+          },
+          heatmap: {
+            scrollDepth: Number(Math.min(0.68, 0.42 + delta * 0.03).toFixed(2)),
+            clickConcentration: Number(
+              Math.min(0.55, 0.28 + delta * 0.02).toFixed(2),
+            ),
+          },
+          simState: {
+            cpcVolatility: Number(
+              Math.max(0.14, 0.28 - delta * 0.02).toFixed(2),
+            ),
+            regionalDemandShock: Number((0.15 + delta * 0.02).toFixed(2)),
+          },
+          negotiation: { approved: true },
+          biases: {
+            'adjust-keywords': Number(
+              Math.min(0.96, 0.88 + delta * 0.02).toFixed(2),
+            ),
+            'adjust-regions': Number(
+              Math.min(0.94, 0.84 + delta * 0.02).toFixed(2),
+            ),
+            'adjust-bidding': 0.76,
+            'adjust-budget': 0.65,
+          },
+        });
+      }
+
+      case 'conflict-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const riskApproves = delta >= 3;
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          conflict: {
+            conflict: !riskApproves,
+            biasSpread: Number(Math.max(0.08, 0.23 - delta * 0.03).toFixed(2)),
+            approvals: riskApproves ? 3 : 2,
+            rejections: riskApproves ? 0 : 1,
+          },
+          negotiation: {
+            approved: true,
+            votes: [
+              {
+                agent: 'Risk Guard Agent',
+                approve: riskApproves,
+                confidence: 0.85,
+                notes: riskApproves
+                  ? 'Volatility contained after bias dampening; plan cleared.'
+                  : 'High stress vulnerability detected (risk flag).',
+              },
+              {
+                agent: 'Growth Opportunity Agent',
+                approve: true,
+                confidence: 0.9,
+                notes:
+                  'Positive trajectory aligns with long-horizon lead objectives.',
+              },
+              {
+                agent: 'Efficiency Governor Agent',
+                approve: true,
+                confidence: 0.75,
+                notes: 'Acceptable cost-to-reward volatility ratio.',
+              },
+            ],
+          },
+          biases: {
+            'adjust-keywords': Number(
+              Math.min(0.97, 0.93 + delta * 0.01).toFixed(2),
+            ),
+            'adjust-regions': Number((0.89 + delta * 0.01).toFixed(2)),
+            'adjust-bidding': Number((0.66 + delta * 0.02).toFixed(2)),
+            'adjust-budget': Number((0.55 + delta * 0.02).toFixed(2)),
+          },
+        });
+      }
+
+      case 'grants-funnel-insights': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const totalSubmissions = 142 + delta * 3;
+        const eligibleCount = 138 + delta * 3;
+        const paperworkStarted = 84 + delta * 2;
+        const advisorConsultationsBooked = 42 + delta;
+        const conversionRate = `${((advisorConsultationsBooked / totalSubmissions) * 100).toFixed(1)}%`;
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          funnel: {
+            totalSubmissions,
+            eligibleCount,
+            paperworkStarted,
+            advisorConsultationsBooked,
+            conversionRate,
+          },
+          paperworkBottlenecks: [
+            {
+              item: 'Proof of Property Ownership (MPRN)',
+              dropoffPercent: Math.max(18, 32 - delta * 2),
+            },
+            {
+              item: 'Pre-Upgrade BER Assessment Certificate',
+              dropoffPercent: Math.max(14, 24 - delta),
+            },
+            {
+              item: 'SEAI Contractor Sign-off Sheet',
+              dropoffPercent: Math.max(10, 18 - delta),
+            },
+          ],
+          regionalDemand: [
+            {
+              county: 'Limerick',
+              count: 48 + delta,
+              topUpgrade: 'Heat Pump + Solar PV',
+            },
+            {
+              county: 'Cork',
+              count: 38 + delta,
+              topUpgrade: 'Attic & Wall Insulation',
+            },
+            {
+              county: 'Dublin',
+              count: 32 + Math.floor(delta / 2),
+              topUpgrade: 'Air-to-Water Heat Pump',
+            },
+            { county: 'Galway', count: 24, topUpgrade: 'Solar PV Panels' },
+          ],
+          berDistribution: {
+            preRetrofit: {
+              F: 28 + delta,
+              E1: 34,
+              D2: 42 + delta,
+              D1: 22,
+              C1: 16,
+            },
+            projectedPostRetrofit: {
+              A2: 88 + delta * 2,
+              B1: 44 + delta,
+              A3: 10,
+            },
+          },
+        });
+      }
+
+      case 'grants-history': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const now = Date.now();
+        return res.status(200).json({
+          ok: true,
+          history: [
+            {
+              id: 'grant_2026_08_03_1207',
+              eircode: 'V94 X2C9',
+              region: 'Limerick',
+              homeType: 'Semi-Detached',
+              yearBuilt: 1998,
+              currentBER: 'D2',
+              projectedBER: 'A2',
+              berImpact: 'D2 -> A2',
+              confidence: 'High',
+              timestamp: now - 3600000,
+            },
+            {
+              id: 'grant_2026_08_03_1142',
+              eircode: 'T12 Y5R8',
+              region: 'Cork',
+              homeType: 'Detached',
+              yearBuilt: 1985,
+              currentBER: 'E1',
+              projectedBER: 'A2',
+              berImpact: 'E1 -> A2',
+              confidence: 'High',
+              timestamp: now - 7200000,
+            },
+            {
+              id: 'grant_2026_08_03_1095',
+              eircode: 'V95 K4P2',
+              region: 'Clare',
+              homeType: 'Bungalow',
+              yearBuilt: 1991,
+              currentBER: 'F',
+              projectedBER: 'B1',
+              berImpact: 'F -> B1',
+              confidence: 'High',
+              timestamp: now - 10800000,
+            },
+          ],
+        });
+      }
+
+      case 'advisor-bookings': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          bookings: suiteState.advisorBookings,
+        });
+      }
+
+      case 'advisor-calendar': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const pendingCount = suiteState.advisorBookings.filter(
+          (b) => b.status === 'pending',
+        ).length;
+        const confirmedCount = suiteState.advisorBookings.filter(
+          (b) => b.status === 'confirmed',
+        ).length;
+        return res.status(200).json({
+          ok: true,
+          metrics: {
+            totalBookings: 42 + delta,
+            pendingConfirmations: 6 + pendingCount,
+            completedConsultations: 33 + confirmedCount + delta,
+            conversionToRetrofitJobs: `${(68.2 + delta * 0.4).toFixed(1)}%`,
+          },
+          slots: [
+            {
+              time: '09:00 - 10:00',
+              status: 'booked',
+              homeowner: 'Liam Murphy',
+            },
+            {
+              time: '10:00 - 11:00',
+              status: 'booked',
+              homeowner: "Sarah O'Connor",
+            },
+            { time: '11:30 - 12:30', status: 'available' },
+            {
+              time: '14:00 - 15:00',
+              status: 'booked',
+              homeowner: 'Aoife Ryan',
+            },
+            { time: '15:30 - 16:30', status: 'available' },
+            { time: '17:00 - 18:00', status: 'unavailable' },
+          ],
+        });
+      }
+
+      case 'advisor-confirm': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const bookingId = String(body.booking_id || '').trim();
+        if (!bookingId) {
+          return res
+            .status(400)
+            .json({ ok: false, error: 'Missing booking_id' });
+        }
+        const target = suiteState.advisorBookings.find(
+          (b) => b.booking_id === bookingId,
+        );
+        if (target) {
+          target.status = 'confirmed';
+        }
+        return res.status(200).json({
+          ok: true,
+          booking_id: bookingId,
+          status: 'confirmed',
+          bookings: suiteState.advisorBookings,
+        });
+      }
+
+      case 'homeowners-insights': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          metrics: {
+            totalRegisteredHomeowners: 124 + delta * 2,
+            paperworkCompletionRate: `${(74.2 + delta * 0.5).toFixed(1)}%`,
+            appointmentConversionRate: `${(68.5 + delta * 0.4).toFixed(1)}%`,
+            upgradeTimelineProgress: `${(48.0 + delta * 0.8).toFixed(1)}%`,
+            grantSubmissionSuccessRate: `${Math.min(99.0, 92.4 + delta * 0.3).toFixed(1)}%`,
+          },
+          timelineMilestones: [
+            {
+              step: '1. Attic Insulation',
+              completed: 88 + delta * 2,
+              inProgress: 24,
+              pending: Math.max(4, 12 - delta),
+            },
+            {
+              step: '2. Smart Heating Controls',
+              completed: 62 + delta,
+              inProgress: 34,
+              pending: Math.max(12, 28 - delta),
+            },
+            {
+              step: '3. Heat Pump Upgrade',
+              completed: 44 + delta,
+              inProgress: 42,
+              pending: Math.max(20, 38 - delta),
+            },
+            {
+              step: '4. Solar PV Panels',
+              completed: 32 + delta,
+              inProgress: 48,
+              pending: Math.max(24, 44 - delta),
+            },
+          ],
+        });
+      }
+
+      case 'retrofit-insights': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          metrics: {
+            totalPlansGenerated: 86 + delta * 2,
+            averageGrossCost: 23000 - delta * 150,
+            averageGrantOffset: 11000 + delta * 100,
+            averageNetCost: 12000 - delta * 250,
+            berUpliftDistribution: [
+              { rating: 'D2 -> A2', count: 48 + delta },
+              { rating: 'E1 -> B1', count: 24 + delta },
+              { rating: 'C3 -> A3', count: 14 },
+            ],
+            upgradePopularity: [
+              { measure: 'Attic Insulation', percentage: '95.3%' },
+              { measure: 'Smart Heating Controls', percentage: '91.8%' },
+              { measure: 'Air-to-Water Heat Pump', percentage: '88.4%' },
+              { measure: 'Rooftop Solar PV', percentage: '76.7%' },
+            ],
+            contractorForecasting: [
+              {
+                trade: 'SEAI Heat Pump F-Gas Technicians',
+                queuedJobs: 42 + delta,
+              },
+              {
+                trade: 'RECI Solar PV Electrical Installers',
+                queuedJobs: 38 + delta,
+              },
+              { trade: 'Insulation Contractors', queuedJobs: 54 + delta },
+              { trade: 'Heating Controls Technicians', queuedJobs: 46 },
+            ],
+          },
+        });
+      }
+
+      case 'contractors-pool': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          contractors: [
+            {
+              id: 'ctr_greenheat',
+              name: 'GreenHeat Solutions',
+              rating: 4.9,
+              jobsCompleted: 148 + delta,
+              type: ['Air-to-Water Heat Pump', 'F-Gas Certified'],
+              region: ['Limerick', 'Clare', 'Tipperary'],
+              contact: {
+                phone: '061-442-810',
+                email: 'dispatch@greenheatsolutions.ie',
+              },
+            },
+            {
+              id: 'ctr_ecosolar',
+              name: 'EcoSolar & Electric',
+              rating: 4.8,
+              jobsCompleted: 119 + delta,
+              type: ['Solar PV Array', 'Battery Storage', 'RECI Registered'],
+              region: ['Cork', 'Kerry', 'Limerick'],
+              contact: {
+                phone: '021-509-224',
+                email: 'installs@ecosolarelectric.ie',
+              },
+            },
+            {
+              id: 'ctr_munster',
+              name: 'Munster Retrofit',
+              rating: 4.9,
+              jobsCompleted: 205 + delta,
+              type: ['External Wall', 'Attic Insulation', 'Smart Controls'],
+              region: ['Clare', 'Galway', 'Limerick'],
+              contact: {
+                phone: '065-712-903',
+                email: 'ops@munsterretrofit.ie',
+              },
+            },
+          ],
+        });
+      }
+
+      case 'jobs-list': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          jobs: suiteState.retrofitJobs,
+        });
+      }
+
+      case 'jobs-update': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const jobId = String(body.job_id || '').trim();
+        const status = String(body.status || '').trim() as
+          'scheduled' | 'in_progress' | 'completed';
+        if (!jobId || !status) {
+          return res
+            .status(400)
+            .json({ ok: false, error: 'Missing job_id or status' });
+        }
+        const job = suiteState.retrofitJobs.find((j) => j.job_id === jobId);
+        if (job) {
+          job.status = status;
+        }
+        return res.status(200).json({
+          ok: true,
+          job_id: jobId,
+          status,
+          jobs: suiteState.retrofitJobs,
         });
       }
 

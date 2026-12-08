@@ -5,16 +5,10 @@
  * Renders SERP, CRO, and simulation aligned content drafts, intelligence signals used, and top action biases.
  */
 
-import { useState, useEffect } from 'react';
-import {
-  FileText,
-  RefreshCw,
-  Sparkles,
-  CheckCircle2,
-  Eye,
-  ShieldCheck,
-} from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { FileText, RefreshCw, Sparkles, CheckCircle2, Eye } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface ContentData {
   timestamp: number;
@@ -26,41 +20,75 @@ interface ContentData {
   biases: Record<string, number>;
 }
 
-export default function Content() {
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<ContentData>({
+const DRAFT_ANGLES = [
+  'Limerick & Munster Heat Pump + Solar PV Grants',
+  'Cork & Limerick Deep Retrofit SEAI One-Stop-Shop Guide',
+  'Smart Battery Storage + Evening Tariff Optimization',
+  'Pre-1995 Cavity & External Wall Insulation BER A2 Roadmap',
+];
+
+function buildFallbackContent(delta = 0, syncCount = 1): ContentData {
+  const angle = DRAFT_ANGLES[delta % DRAFT_ANGLES.length];
+  return {
     timestamp: Date.now(),
-    contentDraft:
-      "## Cut Your Energy Bills With Smarter Home Upgrades\n\n### Clear, Fast Benefits\nHomeowners in Limerick choose EcoSmartHomes for **quick savings**, **comfort upgrades**, and **trusted local expertise**.\n\n### What Competitors Don't Tell You\n- Hidden costs in retrofit planning\n- Poor insulation choices that reduce savings\n- Missed SEAI grants due to incorrect paperwork\n\n### Ready to Improve Your Home?\nBook a free comfort assessment today.",
-    fusion: { contentQuality: 0.65, competitorContentQuality: 0.82 },
-    heatmap: { scrollDepth: 0.42, clickConcentration: 0.28 },
-    simState: { cpcVolatility: 0.28, regionalDemandShock: 0.15 },
+    contentDraft: `## Cut Your Energy Bills With Smarter Home Upgrades\n*Focus Angle: ${angle} (Pass #${syncCount})*\n\n### Clear, Fast Benefits\nHomeowners in Limerick choose EcoSmartHomes for **quick savings**, **comfort upgrades**, and **trusted local expertise**.\n\n### What Competitors Don't Tell You\n- Hidden costs in retrofit planning\n- Poor insulation choices that reduce savings\n- Missed SEAI grants due to incorrect paperwork\n\n### Ready to Improve Your Home?\nBook a free comfort assessment today.`,
+    fusion: {
+      contentQuality: Number(Math.min(0.92, 0.65 + delta * 0.04).toFixed(2)),
+      competitorContentQuality: 0.82,
+    },
+    heatmap: {
+      scrollDepth: Number(Math.min(0.68, 0.42 + delta * 0.03).toFixed(2)),
+      clickConcentration: Number(
+        Math.min(0.55, 0.28 + delta * 0.02).toFixed(2),
+      ),
+    },
+    simState: {
+      cpcVolatility: Number(Math.max(0.14, 0.28 - delta * 0.02).toFixed(2)),
+      regionalDemandShock: Number((0.15 + delta * 0.02).toFixed(2)),
+    },
     negotiation: { approved: true },
     biases: {
-      'adjust-keywords': 0.88,
-      'adjust-regions': 0.84,
+      'adjust-keywords': Number(Math.min(0.96, 0.88 + delta * 0.02).toFixed(2)),
+      'adjust-regions': Number(Math.min(0.94, 0.84 + delta * 0.02).toFixed(2)),
       'adjust-bidding': 0.76,
       'adjust-budget': 0.65,
     },
-  });
+  };
+}
 
-  const fetchContent = async () => {
+export default function Content() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [source, setSource] = useState<'live' | 'fallback'>('fallback');
+  const [data, setData] = useState<ContentData>(() =>
+    buildFallbackContent(0, 1),
+  );
+
+  const fetchContent = useCallback(async (nextCount: number) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/content/latest');
-      if (res && res.timestamp) {
+      const res = await apiGet(`/api/content/latest?refresh=${nextCount}`);
+      if (res && res.contentDraft) {
         setData(res);
+        setSource('live');
+      } else {
+        setData(buildFallbackContent(getRefreshDelta(nextCount), nextCount));
+        setSource('fallback');
       }
-    } catch (err) {
-      console.error('Content fetch error', err);
+    } catch {
+      setData(buildFallbackContent(getRefreshDelta(nextCount), nextCount));
+      setSource('fallback');
     } finally {
+      setSyncCount(nextCount);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchContent();
-  }, []);
+    void Promise.resolve().then(() => fetchContent(1));
+  }, [fetchContent]);
 
   const {
     timestamp,
@@ -87,10 +115,15 @@ export default function Content() {
           <h2 className="text-lg font-bold text-white mt-0.5">
             Autonomous Content Generation Console
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={source}
+          />
         </div>
 
         <button
-          onClick={fetchContent}
+          onClick={() => void fetchContent(syncCount + 1)}
           disabled={loading}
           className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
         >

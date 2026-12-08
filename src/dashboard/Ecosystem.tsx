@@ -5,7 +5,7 @@
  * Unified cross-engine mission control fusing Heatmap, Fusion, Growth, Strategy, Simulation, Negotiation, Budget, Watchdog, and Landing Page CRO.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Globe,
   RefreshCw,
@@ -17,9 +17,9 @@ import {
   DollarSign,
   Eye,
   Layout,
-  ShieldCheck,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface EcosystemData {
   timestamp: number;
@@ -40,14 +40,19 @@ interface EcosystemData {
   landing: { suggestions?: string[] };
 }
 
-export default function Ecosystem() {
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<EcosystemData>({
+function buildFallbackEcosystem(delta = 0): EcosystemData {
+  const backlinks = 24 + delta * 2;
+  return {
     timestamp: Date.now(),
-    heatmap: { scrollDepth: 0.42, clickConcentration: 0.28 },
+    heatmap: {
+      scrollDepth: Number(Math.min(0.68, 0.42 + delta * 0.03).toFixed(2)),
+      clickConcentration: Number(
+        Math.min(0.55, 0.28 + delta * 0.02).toFixed(2),
+      ),
+    },
     fusion: {
       rank: 2,
-      backlinks: 24,
+      backlinks,
       keywords: [
         'seai grant retrofit',
         'heat pump cost ireland',
@@ -55,17 +60,20 @@ export default function Ecosystem() {
       ],
     },
     growth: {
-      bias: 'balanced',
+      bias: delta >= 2 ? 'aggressive-expansion' : 'balanced',
       backlinkTrend: 'up',
       heatmapTrend: 'strong-up',
     },
     strategy: {
-      increaseRetrofitLeads: 0.2,
-      growLimerickDemand: 0.15,
+      increaseRetrofitLeads: Number((0.2 + delta * 0.02).toFixed(2)),
+      growLimerickDemand: Number((0.15 + delta * 0.02).toFixed(2)),
       reduceCPCVolatility: 0.1,
     },
     simulation: {
-      simState: { cpcVolatility: 0.28, regionalDemandShock: 0.15 },
+      simState: {
+        cpcVolatility: Number(Math.max(0.14, 0.28 - delta * 0.02).toFixed(2)),
+        regionalDemandShock: Number((0.15 + delta * 0.02).toFixed(2)),
+      },
     },
     negotiation: {
       approved: true,
@@ -77,13 +85,13 @@ export default function Ecosystem() {
       ],
     },
     budget: {
-      recommendedShift: 0.1,
+      recommendedShift: Number((0.1 + delta * 0.02).toFixed(2)),
       reason: 'Strong real + simulated reward.',
     },
     watchdog: {
       alerts: [
-        'Competitor SERP Rank shifted: #4 → #2',
-        'Backlink profile delta: 18 → 24 links',
+        `Competitor SERP Rank shifted: #4 -> #2 (${backlinks} backlinks)`,
+        `Backlink profile delta: 18 -> ${backlinks} links`,
       ],
     },
     landing: {
@@ -92,28 +100,44 @@ export default function Ecosystem() {
         'Add stronger call-to-action buttons',
       ],
     },
-  });
+  };
+}
 
-  const fetchEcosystem = async () => {
+export default function Ecosystem() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [source, setSource] = useState<'live' | 'fallback'>('fallback');
+  const [data, setData] = useState<EcosystemData>(() =>
+    buildFallbackEcosystem(0),
+  );
+
+  const fetchEcosystem = useCallback(async (nextCount: number) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/ecosystem/latest');
+      const res = await apiGet(`/api/ecosystem/latest?refresh=${nextCount}`);
       if (res && res.timestamp) {
         setData(res);
+        setSource('live');
+      } else {
+        setData(buildFallbackEcosystem(getRefreshDelta(nextCount)));
+        setSource('fallback');
       }
-    } catch (err) {
-      console.error('Ecosystem fetch error', err);
+    } catch {
+      setData(buildFallbackEcosystem(getRefreshDelta(nextCount)));
+      setSource('fallback');
     } finally {
+      setSyncCount(nextCount);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchEcosystem();
   }, []);
 
+  useEffect(() => {
+    void Promise.resolve().then(() => fetchEcosystem(1));
+  }, [fetchEcosystem]);
+
   const {
-    timestamp,
     heatmap,
     fusion,
     growth,
@@ -124,6 +148,10 @@ export default function Ecosystem() {
     watchdog,
     landing,
   } = data;
+
+  const objectiveKeys = Object.entries(strategy || {})
+    .filter(([, value]) => typeof value === 'number')
+    .map(([key]) => key);
 
   return (
     <div className="flex flex-col gap-5 text-left">
@@ -136,10 +164,15 @@ export default function Ecosystem() {
           <h2 className="text-xl font-bold text-white mt-0.5">
             Unified Autonomous Mission Control
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={source}
+          />
         </div>
 
         <button
-          onClick={fetchEcosystem}
+          onClick={() => void fetchEcosystem(syncCount + 1)}
           disabled={loading}
           className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
         >
@@ -233,8 +266,7 @@ export default function Ecosystem() {
           <div className="flex flex-col gap-1.5 text-xs text-slate-300 font-mono">
             <span className="text-[11px] text-slate-400">Objectives:</span>
             <span className="text-amber-300 font-bold truncate">
-              {Object.keys(strategy || {}).join(', ') ||
-                'Retrofit Leads, Demand'}
+              {objectiveKeys.join(', ') || 'Retrofit Leads, Demand'}
             </span>
           </div>
         </div>

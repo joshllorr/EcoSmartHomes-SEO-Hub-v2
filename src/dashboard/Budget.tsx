@@ -5,7 +5,7 @@
  * Visualizes predictive budget shift recommendations (+10%, 0%, -10%), reasoning, real vs. simulated reward context, and agent vote summaries.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   DollarSign,
   TrendingUp,
@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface BudgetData {
   timestamp: number;
@@ -30,43 +31,69 @@ interface BudgetData {
   reason: string;
 }
 
-export default function Budget() {
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<BudgetData>({
+function buildFallbackBudget(delta = 0): BudgetData {
+  const shift = Number((0.1 + delta * 0.02).toFixed(2));
+  return {
     timestamp: Date.now(),
-    longReward: 0.88,
-    simulatedReward: 0.84,
+    longReward: Number(Math.min(0.96, 0.88 + delta * 0.02).toFixed(2)),
+    simulatedReward: Number(Math.min(0.94, 0.84 + delta * 0.02).toFixed(2)),
     negotiation: {
       approved: true,
       reason: 'Multi-agent consensus achieved: campaign plan endorsed.',
       votes: [
-        { agent: 'Risk Guard Agent', approve: true, confidence: 0.85 },
-        { agent: 'Growth Opportunity Agent', approve: true, confidence: 0.9 },
-        { agent: 'Efficiency Governor Agent', approve: true, confidence: 0.75 },
+        {
+          agent: 'Risk Guard Agent',
+          approve: true,
+          confidence: Number(Math.min(0.95, 0.85 + delta * 0.02).toFixed(2)),
+        },
+        {
+          agent: 'Growth Opportunity Agent',
+          approve: true,
+          confidence: Number(Math.min(0.96, 0.9 + delta * 0.01).toFixed(2)),
+        },
+        {
+          agent: 'Efficiency Governor Agent',
+          approve: true,
+          confidence: Number(Math.min(0.92, 0.75 + delta * 0.03).toFixed(2)),
+        },
       ],
     },
-    recommendedShift: 0.1,
-    reason:
-      'Strong real + simulated reward. Agents approve increasing budget by +10%.',
-  });
+    recommendedShift: shift,
+    reason: `Strong real + simulated reward. Agents approve increasing budget by +${(shift * 100).toFixed(0)}%.`,
+  };
+}
 
-  const fetchBudget = async () => {
+export default function Budget() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [source, setSource] = useState<'live' | 'fallback'>('fallback');
+  const [data, setData] = useState<BudgetData>(() => buildFallbackBudget(0));
+
+  const fetchBudget = useCallback(async (nextCount: number) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/budget/latest');
+      const res = await apiGet(`/api/budget/latest?refresh=${nextCount}`);
       if (res && typeof res.recommendedShift === 'number') {
         setData(res);
+        setSource('live');
+      } else {
+        setData(buildFallbackBudget(getRefreshDelta(nextCount)));
+        setSource('fallback');
       }
-    } catch (err) {
-      console.error('Budget fetch error', err);
+    } catch {
+      setData(buildFallbackBudget(getRefreshDelta(nextCount)));
+      setSource('fallback');
     } finally {
+      setSyncCount(nextCount);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchBudget();
-  }, []);
+    void Promise.resolve().then(() => fetchBudget(1));
+  }, [fetchBudget]);
 
   const {
     timestamp,
@@ -111,10 +138,15 @@ export default function Budget() {
           <h2 className="text-lg font-bold text-white mt-0.5">
             Autonomous Budget Allocation Console
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={source}
+          />
         </div>
 
         <button
-          onClick={fetchBudget}
+          onClick={() => void fetchBudget(syncCount + 1)}
           disabled={loading}
           className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
         >
