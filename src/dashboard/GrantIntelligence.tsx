@@ -160,9 +160,14 @@ function formatBerDistributionSummary(
 export default function GrantIntelligence({
   view = 'funnel',
 }: GrantIntelligenceProps) {
+  const [prevPropView, setPrevPropView] = useState(view);
   const [activeView, setActiveView] = useState<'funnel' | 'logs' | 'insights'>(
     view,
   );
+  if (view !== prevPropView) {
+    setPrevPropView(view);
+    setActiveView(view);
+  }
   const [loading, setLoading] = useState(false);
   const [syncCount, setSyncCount] = useState(1);
   const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
@@ -173,10 +178,6 @@ export default function GrantIntelligence({
   const [history, setHistory] = useState<GrantHistoryRecord[]>(() =>
     buildFallbackGrantHistory(),
   );
-
-  useEffect(() => {
-    setActiveView(view);
-  }, [view]);
 
   const fetchInsights = useCallback(async (nextCount: number) => {
     const delta = getRefreshDelta(nextCount);

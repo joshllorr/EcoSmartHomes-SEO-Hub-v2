@@ -11,25 +11,31 @@
 
 import { useState, useEffect } from 'react';
 import {
-  Award,
   Calendar,
   FileText,
   DollarSign,
-  Clock,
   RefreshCw,
-  CheckCircle2,
   ShieldCheck,
-  Upload,
-  AlertCircle,
 } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
+import { PostInstallBadge } from '../portal/postinstall/PostInstallView';
 import {
-  PostInstallBadge,
-  PostInstallTimeline,
-} from '../portal/postinstall/PostInstallView';
-import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
+  getRefreshDelta,
+  loadPersistedState,
+  savePersistedState,
+  SyncStatusBadge,
+} from './suiteSyncHelper';
 
-const getFallbackPostInstallRecords = () => [
+interface PostInstallRecord {
+  postInstall_id: string;
+  seaiReview: { reference: string; status: string };
+  berAssessment: { assessor: string; scheduled: string; status: string };
+  berCert: { berRating: string; uploaded: boolean };
+  seaiApproval: { status: string };
+  seaiPayment: { status: string; amount: number };
+}
+
+const getFallbackPostInstallRecords = (): PostInstallRecord[] => [
   {
     postInstall_id: 'pi_2026_09_201',
     seaiReview: { reference: 'SEAI-2026-89412', status: 'under_review' },
@@ -85,8 +91,8 @@ export default function PostInstallDashboard({
     'overview' | 'ber' | 'seai' | 'payments'
   >(initialSubView);
   const [loading, setLoading] = useState(false);
-  const [records, setRecords] = useState<any[]>(() =>
-    getFallbackPostInstallRecords(),
+  const [records, setRecords] = useState<PostInstallRecord[]>(() =>
+    loadPersistedState('postinstall_records', getFallbackPostInstallRecords()),
   );
   const [syncCount, setSyncCount] = useState(1);
   const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
@@ -120,14 +126,14 @@ export default function PostInstallDashboard({
   };
 
   useEffect(() => {
-    fetchData(1, false);
+    void Promise.resolve().then(() => fetchData(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleUpdateEvent = async (postInstallId: string, event: string) => {
-    const applyLocal = (updatedRec?: any) => {
-      setRecords((prev) =>
-        prev.map((rec) => {
+    const applyLocal = (updatedRec?: PostInstallRecord) => {
+      setRecords((prev) => {
+        const updatedList = prev.map((rec) => {
           if (rec.postInstall_id !== postInstallId) return rec;
           if (updatedRec) return updatedRec;
           const next = structuredClone(rec);
@@ -140,8 +146,10 @@ export default function PostInstallDashboard({
             next.seaiPayment.status = 'paid';
           }
           return next;
-        }),
-      );
+        });
+        savePersistedState('postinstall_records', updatedList);
+        return updatedList;
+      });
     };
 
     try {

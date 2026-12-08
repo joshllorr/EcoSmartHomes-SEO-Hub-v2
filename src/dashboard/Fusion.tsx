@@ -6,17 +6,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import {
-  Zap,
-  Layers,
-  Activity,
-  TrendingUp,
-  RefreshCw,
-  ShieldCheck,
-  MapPin,
-  Tag,
-  Sliders,
-} from 'lucide-react';
+import { Layers, Activity, RefreshCw } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
@@ -26,7 +16,7 @@ interface FusionLogItem {
     signalStrength: number;
     suggestedActionType: string;
   };
-  ctx?: any;
+  ctx?: Record<string, unknown>;
   timestamp: number;
 }
 
@@ -107,7 +97,7 @@ export default function Fusion() {
   };
 
   useEffect(() => {
-    fetchFusionHistory(1, false);
+    void Promise.resolve().then(() => fetchFusionHistory(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

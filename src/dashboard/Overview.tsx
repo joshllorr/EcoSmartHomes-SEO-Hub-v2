@@ -14,8 +14,6 @@ import {
   Clock,
   RefreshCw,
   CheckCircle2,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import DeploymentHealth from './DeploymentHealth';
@@ -74,7 +72,7 @@ export default function Overview() {
   };
 
   useEffect(() => {
-    loadData(1, false);
+    void Promise.resolve().then(() => loadData(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

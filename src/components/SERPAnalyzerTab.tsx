@@ -488,7 +488,7 @@ export default function SERPAnalyzerTab({
         } else {
           throw new Error(data.error || 'Failed to receive SERP audit.');
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (requestId !== requestIdRef.current) return;
         console.warn('Backend SERP error, applying resilient fallback:', err);
         const fallbackSERP = buildFallbackSerpResult(searchTarget);

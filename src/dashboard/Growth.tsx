@@ -6,16 +6,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import {
-  TrendingUp,
-  Activity,
-  Sparkles,
-  Compass,
-  ShieldCheck,
-  Zap,
-  RefreshCw,
-  BarChart2,
-} from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
@@ -76,7 +67,7 @@ export default function Growth() {
   };
 
   useEffect(() => {
-    fetchGrowthHistory(1, false);
+    void Promise.resolve().then(() => fetchGrowthHistory(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

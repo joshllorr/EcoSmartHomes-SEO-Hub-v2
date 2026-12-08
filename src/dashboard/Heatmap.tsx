@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { MapPin, TrendingUp, Sparkles, RefreshCw } from 'lucide-react';
+import { MapPin, RefreshCw } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
@@ -75,7 +75,7 @@ export default function Heatmap() {
   };
 
   useEffect(() => {
-    handleRefresh(1, false);
+    void Promise.resolve().then(() => handleRefresh(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

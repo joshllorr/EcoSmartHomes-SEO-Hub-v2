@@ -432,6 +432,7 @@ describe('Vercel Serverless API Handler Contracts', () => {
     expect(ok.getStatus()).toBe(200);
     expect(ok.getJson().ok).toBe(true);
     expect(ok.getJson().serp).toBeDefined();
+    expect(ok.getJson().grounded).toBe(false);
 
     const insulation = createMockReqRes({
       method: 'POST',
@@ -762,5 +763,120 @@ describe('Vercel Serverless API Handler Contracts', () => {
     await suiteHandler(updateJob.req, updateJob.res);
     expect(updateJob.getStatus()).toBe(200);
     expect(updateJob.getJson().status).toBe('in_progress');
+  });
+
+  it('GET & POST /api/suite covers all core SEO tabs, overview widgets, portal, and MARL/RL routes', async () => {
+    const postRoutes: Array<
+      [string, Record<string, unknown>, (json: Record<string, unknown>) => void]
+    > = [
+      [
+        'seo-sitemap-scan',
+        { url: 'ecosmarthomes.ie' },
+        (j) => expect(j.healthy).toBe(true),
+      ],
+      [
+        'seo-discover-content-ideas',
+        { site: 'ecosmarthomes.ie', guidance: 'heat pumps' },
+        (j) => expect(Array.isArray(j.ideas)).toBe(true),
+      ],
+      [
+        'seo-pillar-ideas',
+        { pillarTopic: 'Solar PV Ireland' },
+        (j) => expect(Array.isArray(j.pillars)).toBe(true),
+      ],
+      [
+        'seo-link-opportunities',
+        { url: 'ecosmarthomes.ie' },
+        (j) => expect(Array.isArray(j.opportunities)).toBe(true),
+      ],
+      [
+        'seo-generate-link-bait',
+        { baitType: 'Calculator' },
+        (j) => expect(Array.isArray(j.assets)).toBe(true),
+      ],
+      [
+        'seo-regional-batch-generate',
+        {},
+        (j) => expect(j.countiesGenerated).toBe(26),
+      ],
+      [
+        'cms-publish',
+        { title: 'SEAI Grants 2026', domain: 'ecosmarthomes.ie' },
+        (j) => expect(j.mode).toBe('local'),
+      ],
+      [
+        'qa',
+        { question: 'What is the heat pump grant?' },
+        (j) => expect(String(j.answer)).toContain('12,500'),
+      ],
+      [
+        'drift-auto-repair',
+        {},
+        (j) =>
+          expect(
+            (j.result as { repairsSuccessful: number }).repairsSuccessful,
+          ).toBe(1),
+      ],
+      [
+        'grants-eligibility',
+        { eircode: 'V94 X2C9', goals: ['Heat Pump'] },
+        (j) =>
+          expect(
+            (j.plan as { totalGrantAmount: number }).totalGrantAmount,
+          ).toBe(18100),
+      ],
+      [
+        'advisor-book',
+        { name: 'Orla Byrne', date: '2026-12-18', time: '11:00' },
+        (j) => expect((j.booking as { status: string }).status).toBe('pending'),
+      ],
+      [
+        'rl-evaluate-reward',
+        { agentId: 'heat-pumps' },
+        (j) => expect((j.record as { reward: number }).reward).toBe(0.91),
+      ],
+    ];
+
+    for (const [route, body, assertFn] of postRoutes) {
+      const call = createMockReqRes({
+        method: 'POST',
+        query: { route },
+        body,
+      });
+      await suiteHandler(call.req, call.res);
+      expect(call.getStatus()).toBe(200);
+      expect(call.getJson().ok).toBe(true);
+      assertFn(call.getJson());
+    }
+
+    const getRoutes: Array<[string, (json: Record<string, unknown>) => void]> =
+      [
+        ['keywords-stability-map', (j) => expect(j.stabilityMap).toBeDefined()],
+        ['predictive-dashboard', (j) => expect(j.summary).toBeDefined()],
+        ['unified-analytics', (j) => expect(j.harbor).toBeDefined()],
+        [
+          'analytics-ai-referrals',
+          (j) => expect(Array.isArray(j.sources)).toBe(true),
+        ],
+        [
+          'automation-logs-panel',
+          (j) => expect(Array.isArray(j.logs)).toBe(true),
+        ],
+        ['drift-report-panel', (j) => expect(j.report).toBeDefined()],
+        ['user-me', (j) => expect(j.eircode).toBe('V94 X2C9')],
+        ['marl-coordinator-state', (j) => expect(j.coordinator).toBeDefined()],
+        ['marl-genomes', (j) => expect(j.genomes).toBeDefined()],
+      ];
+
+    for (const [route, assertFn] of getRoutes) {
+      const call = createMockReqRes({
+        method: 'GET',
+        query: { route, refresh: '2' },
+      });
+      await suiteHandler(call.req, call.res);
+      expect(call.getStatus()).toBe(200);
+      expect(call.getJson().ok).toBe(true);
+      assertFn(call.getJson());
+    }
   });
 });

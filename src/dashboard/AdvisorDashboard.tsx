@@ -21,7 +21,12 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
-import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
+import {
+  getRefreshDelta,
+  loadPersistedState,
+  savePersistedState,
+  SyncStatusBadge,
+} from './suiteSyncHelper';
 
 interface AdvisorDashboardProps {
   view?: 'overview' | 'bookings' | 'calendar';
@@ -115,38 +120,41 @@ function buildFallbackAdvisorMetrics(delta = 0, bookings: BookingRecord[]) {
 export default function AdvisorDashboard({
   view = 'overview',
 }: AdvisorDashboardProps) {
+  const [prevPropView, setPrevPropView] = useState(view);
   const [activeView, setActiveView] = useState<
     'overview' | 'bookings' | 'calendar'
   >(view);
+  if (view !== prevPropView) {
+    setPrevPropView(view);
+    setActiveView(view);
+  }
   const [loading, setLoading] = useState(false);
   const [syncCount, setSyncCount] = useState(1);
   const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
   const [source, setSource] = useState<'live' | 'fallback'>('fallback');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [bookings, setBookings] = useState<BookingRecord[]>(() =>
-    buildFallbackAdvisorBookings(),
+    loadPersistedState('advisor_bookings', buildFallbackAdvisorBookings()),
   );
   const [calendarSlots, setCalendarSlots] = useState<CalendarSlotRecord[]>(() =>
-    buildFallbackAdvisorSlots(),
+    loadPersistedState('advisor_slots', buildFallbackAdvisorSlots()),
   );
   const [metrics, setMetrics] = useState(() =>
-    buildFallbackAdvisorMetrics(0, buildFallbackAdvisorBookings()),
+    buildFallbackAdvisorMetrics(
+      0,
+      loadPersistedState('advisor_bookings', buildFallbackAdvisorBookings()),
+    ),
   );
-
-  useEffect(() => {
-    setActiveView(view);
-  }, [view]);
 
   const fetchData = useCallback(async (nextCount: number) => {
     const delta = getRefreshDelta(nextCount);
-    let currentBookings = buildFallbackAdvisorBookings();
     let gotLive = false;
     try {
       setLoading(true);
       const bRes = await apiGet(`/api/advisor/bookings?refresh=${nextCount}`);
       if (bRes && Array.isArray(bRes.bookings) && bRes.bookings.length > 0) {
-        currentBookings = bRes.bookings;
         setBookings(bRes.bookings);
+        savePersistedState('advisor_bookings', bRes.bookings);
         gotLive = true;
       }
       const cRes = await apiGet(`/api/advisor/calendar?refresh=${nextCount}`);
@@ -157,6 +165,7 @@ export default function AdvisorDashboard({
         }
         if (Array.isArray(cRes.slots) && cRes.slots.length > 0) {
           setCalendarSlots(cRes.slots);
+          savePersistedState('advisor_slots', cRes.slots);
         }
       }
       if (!gotLive) {
@@ -190,13 +199,17 @@ export default function AdvisorDashboard({
     void Promise.resolve().then(() => fetchData(1));
   }, [fetchData]);
 
-  const handleConfirm = async (bookingId: string) => {
+  const handleConfirm = useCallback(async (bookingId: string) => {
     const applyConfirmedState = () => {
-      setBookings((prev) =>
-        prev.map((b) =>
-          b.booking_id === bookingId ? { ...b, status: 'confirmed' } : b,
-        ),
-      );
+      setBookings((prev) => {
+        const next = prev.map((b) =>
+          b.booking_id === bookingId
+            ? { ...b, status: 'confirmed' as const }
+            : b,
+        );
+        savePersistedState('advisor_bookings', next);
+        return next;
+      });
       setMetrics((prev) => ({
         ...prev,
         pendingConfirmations: Math.max(0, prev.pendingConfirmations - 1),
@@ -210,6 +223,7 @@ export default function AdvisorDashboard({
       });
       if (res && Array.isArray(res.bookings)) {
         setBookings(res.bookings);
+        savePersistedState('advisor_bookings', res.bookings);
       } else {
         applyConfirmedState();
       }
@@ -222,19 +236,23 @@ export default function AdvisorDashboard({
       );
       setLastSyncedAt(Date.now());
     }
-  };
+  }, []);
 
   const handleToggleSlot = (idx: number) => {
-    setCalendarSlots((prev) =>
-      prev.map((slot, i) =>
+    setCalendarSlots((prev) => {
+      const next = prev.map((slot, i) =>
         i === idx
           ? {
               ...slot,
-              status: slot.status === 'available' ? 'unavailable' : 'available',
+              status: (slot.status === 'available'
+                ? 'unavailable'
+                : 'available') as CalendarSlotRecord['status'],
             }
           : slot,
-      ),
-    );
+      );
+      savePersistedState('advisor_slots', next);
+      return next;
+    });
   };
 
   return (

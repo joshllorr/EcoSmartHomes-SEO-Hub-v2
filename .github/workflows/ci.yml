@@ -33,6 +33,9 @@ jobs:
       - name: Verify serverless API bundles
         run: npm run check:api
 
+      - name: Check frontend-to-Vercel API route parity
+        run: npm run check:api-parity
+
       - name: Lint (eslint)
         run: npm run lint
 

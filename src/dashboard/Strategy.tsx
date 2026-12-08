@@ -10,13 +10,17 @@ import {
   Compass,
   Target,
   Layers,
-  TrendingUp,
   RefreshCw,
   CheckCircle,
   Award,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
+
+interface StrategyActionStep {
+  type: string;
+  reason: string;
+}
 
 interface StrategyData {
   objectives: {
@@ -26,7 +30,7 @@ interface StrategyData {
   };
   memory: {
     cycles: number[];
-    lastActions: any[];
+    lastActions: StrategyActionStep[][];
     performance: number[];
   };
 }
@@ -101,7 +105,7 @@ export default function Strategy() {
   };
 
   useEffect(() => {
-    fetchStrategyHistory(1, false);
+    void Promise.resolve().then(() => fetchStrategyHistory(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -225,7 +229,7 @@ export default function Strategy() {
                       reason: 'Expand high-performing counties',
                     },
                   ]
-                ).map((step: any, sIdx: number) => (
+                ).map((step: StrategyActionStep, sIdx: number) => (
                   <div
                     key={sIdx}
                     className="flex items-center gap-2 text-xs text-slate-300"

@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { TrendingUp, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { apiPost } from '../hooks/useApi';
 import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 

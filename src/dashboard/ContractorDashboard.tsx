@@ -18,7 +18,12 @@ import {
   Phone,
 } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
-import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
+import {
+  getRefreshDelta,
+  loadPersistedState,
+  savePersistedState,
+  SyncStatusBadge,
+} from './suiteSyncHelper';
 
 interface ContractorDashboardProps {
   view?: 'contractors' | 'jobs' | 'calendar';
@@ -114,9 +119,14 @@ function buildFallbackJobs(): RetrofitJobRecord[] {
 export default function ContractorDashboard({
   view = 'contractors',
 }: ContractorDashboardProps) {
+  const [prevPropView, setPrevPropView] = useState(view);
   const [activeView, setActiveView] = useState<
     'contractors' | 'jobs' | 'calendar'
   >(view);
+  if (view !== prevPropView) {
+    setPrevPropView(view);
+    setActiveView(view);
+  }
   const [loading, setLoading] = useState(false);
   const [syncCount, setSyncCount] = useState(1);
   const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
@@ -126,12 +136,8 @@ export default function ContractorDashboard({
     buildFallbackContractors(0),
   );
   const [jobs, setJobs] = useState<RetrofitJobRecord[]>(() =>
-    buildFallbackJobs(),
+    loadPersistedState('contractor_jobs', buildFallbackJobs()),
   );
-
-  useEffect(() => {
-    setActiveView(view);
-  }, [view]);
 
   const fetchData = useCallback(async (nextCount: number) => {
     const delta = getRefreshDelta(nextCount);
@@ -151,6 +157,7 @@ export default function ContractorDashboard({
       const jRes = await apiGet(`/api/jobs?refresh=${nextCount}`);
       if (jRes && Array.isArray(jRes.jobs) && jRes.jobs.length > 0) {
         setJobs(jRes.jobs);
+        savePersistedState('contractor_jobs', jRes.jobs);
         gotLive = true;
       }
 
@@ -174,34 +181,42 @@ export default function ContractorDashboard({
     void Promise.resolve().then(() => fetchData(1));
   }, [fetchData]);
 
-  const handleUpdateJobStatus = async (
-    jobId: string,
-    newStatus: 'scheduled' | 'in_progress' | 'completed',
-  ) => {
-    const applyJobUpdate = () => {
-      setJobs((prev) =>
-        prev.map((j) => (j.job_id === jobId ? { ...j, status: newStatus } : j)),
-      );
-    };
+  const handleUpdateJobStatus = useCallback(
+    async (
+      jobId: string,
+      newStatus: 'scheduled' | 'in_progress' | 'completed',
+    ) => {
+      const applyJobUpdate = () => {
+        setJobs((prev) => {
+          const next = prev.map((j) =>
+            j.job_id === jobId ? { ...j, status: newStatus } : j,
+          );
+          savePersistedState('contractor_jobs', next);
+          return next;
+        });
+      };
 
-    try {
-      const res = await apiPost('/api/jobs/update', {
-        job_id: jobId,
-        status: newStatus,
-      });
-      if (res && Array.isArray(res.jobs)) {
-        setJobs(res.jobs);
-      } else {
+      try {
+        const res = await apiPost('/api/jobs/update', {
+          job_id: jobId,
+          status: newStatus,
+        });
+        if (res && Array.isArray(res.jobs)) {
+          setJobs(res.jobs);
+          savePersistedState('contractor_jobs', res.jobs);
+        } else {
+          applyJobUpdate();
+        }
+        setStatusMessage(`Job ${jobId} updated to ${newStatus}.`);
+        setLastSyncedAt(Date.now());
+      } catch {
         applyJobUpdate();
+        setStatusMessage(`Job ${jobId} updated to ${newStatus} locally.`);
+        setLastSyncedAt(Date.now());
       }
-      setStatusMessage(`Job ${jobId} updated to ${newStatus}.`);
-      setLastSyncedAt(Date.now());
-    } catch {
-      applyJobUpdate();
-      setStatusMessage(`Job ${jobId} updated to ${newStatus} locally.`);
-      setLastSyncedAt(Date.now());
-    }
-  };
+    },
+    [],
+  );
 
   const tradeScheduleRows = (jobs.length > 0 ? jobs : buildFallbackJobs()).map(
     (job) => ({

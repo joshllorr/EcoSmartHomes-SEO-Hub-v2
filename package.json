@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "check": "tsc --noEmit",
     "check:api": "node scripts/verify-api-bundle.mjs",
+    "check:api-parity": "node scripts/check-api-parity.mjs",
     "smoke-check": "node scripts/smoke-check.mjs",
     "audit:security": "node scripts/security-audit.mjs",
     "seo:audit": "node scripts/seo-audit.mjs",

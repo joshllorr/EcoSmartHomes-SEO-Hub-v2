@@ -10,25 +10,22 @@ import {
   Cpu,
   Play,
   RefreshCw,
-  CheckCircle2,
   ShieldCheck,
-  Zap,
   Activity,
   Clock,
   Layers,
-  Sparkles,
   Bot,
-  Compass,
-  FileText,
   CheckCircle,
-  AlertCircle,
   Send,
   Workflow,
-  ArrowRight,
 } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
 import { OrchestratorState } from '../logic/orchestrator/masterOrchestrator';
-import { SyncStatusBadge } from './suiteSyncHelper';
+import {
+  loadPersistedState,
+  savePersistedState,
+  SyncStatusBadge,
+} from './suiteSyncHelper';
 
 interface AgentSquadMember {
   name: string;
@@ -56,8 +53,8 @@ interface AgentJobItem {
   status: 'queued' | 'running' | 'completed' | 'failed' | 'consensus_rejected';
   progress: number;
   steps: Array<{ step: string; timestamp: number; agent?: string }>;
-  payload: any;
-  result?: any;
+  payload: Record<string, unknown>;
+  result?: Record<string, unknown>;
   consensus?: {
     approved: boolean;
     score: number;
@@ -160,8 +157,8 @@ const DEFAULT_PRESETS: AgentPreset[] = [
 ];
 
 export default function OrchestratorConsole() {
-  const [state, setState] = useState<OrchestratorState>(
-    DEFAULT_ORCHESTRATOR_STATE,
+  const [state, setState] = useState<OrchestratorState>(() =>
+    loadPersistedState('orchestrator_state', DEFAULT_ORCHESTRATOR_STATE),
   );
   const [squad, setSquad] = useState<AgentSquadMember[]>(DEFAULT_SQUAD);
   const [presets, setPresets] = useState<AgentPreset[]>(DEFAULT_PRESETS);
@@ -181,13 +178,14 @@ export default function OrchestratorConsole() {
       const res = await apiGet('/api/orchestrator/state');
       if (res && res.cycles !== undefined) {
         setState(res);
+        savePersistedState('orchestrator_state', res);
         setDataSource('live');
       } else {
-        setState({ ...DEFAULT_ORCHESTRATOR_STATE, lastRun: Date.now() });
+        setState((prev) => ({ ...prev, lastRun: Date.now() }));
         setDataSource('fallback');
       }
     } catch {
-      setState({ ...DEFAULT_ORCHESTRATOR_STATE, lastRun: Date.now() });
+      setState((prev) => ({ ...prev, lastRun: Date.now() }));
       setDataSource('fallback');
     } finally {
       setLoading(false);
@@ -234,11 +232,12 @@ export default function OrchestratorConsole() {
       });
       if (res && res.cycles !== undefined) {
         setState(res);
+        savePersistedState('orchestrator_state', res);
         setDataSource('live');
       } else {
         setState((prev) => {
           const nextCycle = prev.cycles + 1;
-          return {
+          const nextState = {
             lastRun: Date.now(),
             cycles: nextCycle,
             lastActions: [
@@ -247,6 +246,8 @@ export default function OrchestratorConsole() {
               ...prev.lastActions.slice(0, 5),
             ],
           };
+          savePersistedState('orchestrator_state', nextState);
+          return nextState;
         });
         setDataSource('fallback');
       }
@@ -254,7 +255,7 @@ export default function OrchestratorConsole() {
       console.warn('Orchestrator cycle fallback:', err);
       setState((prev) => {
         const nextCycle = prev.cycles + 1;
-        return {
+        const nextState = {
           lastRun: Date.now(),
           cycles: nextCycle,
           lastActions: [
@@ -263,6 +264,8 @@ export default function OrchestratorConsole() {
             ...prev.lastActions.slice(0, 5),
           ],
         };
+        savePersistedState('orchestrator_state', nextState);
+        return nextState;
       });
       setDataSource('fallback');
     } finally {
@@ -289,8 +292,10 @@ export default function OrchestratorConsole() {
   };
 
   useEffect(() => {
-    fetchState();
-    fetchAgentData();
+    void Promise.resolve().then(() => {
+      void fetchState();
+      void fetchAgentData();
+    });
     const interval = setInterval(fetchAgentData, 6000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps

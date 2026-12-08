@@ -8,7 +8,6 @@
 import { useState, useEffect } from 'react';
 import {
   Zap,
-  ShieldCheck,
   ShieldAlert,
   Sliders,
   MapPin,
@@ -21,7 +20,11 @@ import { SyncStatusBadge } from './suiteSyncHelper';
 
 interface CampaignActionItem {
   type: string;
-  payload: any;
+  payload: {
+    regions?: string[];
+    newKeywords?: string[];
+    vetoed?: boolean;
+  };
   reason: string;
   timestamp: number;
 }
@@ -98,7 +101,7 @@ export default function Autonomy() {
   };
 
   useEffect(() => {
-    handleFetchHistory(1, false);
+    void Promise.resolve().then(() => handleFetchHistory(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -21,17 +21,34 @@ import {
   ShieldCheck,
   Eye,
   Filter,
-  ArrowUpDown,
-  DollarSign,
 } from 'lucide-react';
 import { apiGet, apiPost } from '../hooks/useApi';
+import { StatusBadge } from '../portal/grants/GrantStatusView';
 import {
-  StatusBadge,
-  SubmissionTimeline,
-} from '../portal/grants/GrantStatusView';
-import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
+  getRefreshDelta,
+  loadPersistedState,
+  savePersistedState,
+  SyncStatusBadge,
+} from './suiteSyncHelper';
 
-const getFallbackSubmissions = () => {
+interface GrantSubmissionHistoryEntry {
+  status: string;
+  timestamp: number;
+  reason?: string;
+}
+
+interface GrantSubmissionItem {
+  submission_id: string;
+  seaiReference: string;
+  status: string;
+  homeowner: { name: string; eircode: string };
+  totals?: { totalGrant: number };
+  totalGrant?: number;
+  contractor: { name: string } | string;
+  statusHistory: GrantSubmissionHistoryEntry[];
+}
+
+const getFallbackSubmissions = (): GrantSubmissionItem[] => {
   const now = Date.now();
   return [
     {
@@ -108,11 +125,11 @@ export default function GrantSubmissionsDashboard() {
     'table' | 'inspector' | 'insights' | 'timeline'
   >('table');
   const [loading, setLoading] = useState(false);
-  const [submissions, setSubmissions] = useState<any[]>(() =>
-    getFallbackSubmissions(),
+  const [submissions, setSubmissions] = useState<GrantSubmissionItem[]>(() =>
+    loadPersistedState('grant_submissions', getFallbackSubmissions()),
   );
-  const [selectedSub, setSelectedSub] = useState<any>(
-    () => getFallbackSubmissions()[0],
+  const [selectedSub, setSelectedSub] = useState<GrantSubmissionItem>(
+    () => loadPersistedState('grant_submissions', getFallbackSubmissions())[0],
   );
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [rejectionReasonInput, setRejectionReasonInput] = useState('');
@@ -127,13 +144,13 @@ export default function GrantSubmissionsDashboard() {
       setLoading(true);
       const res = await apiGet(`/api/grants/submissions?refresh=${nextSync}`);
       if (res && Array.isArray(res.submissions) && res.submissions.length > 0) {
-        setSubmissions(res.submissions);
-        setSelectedSub((prev: any) =>
+        const fetched = res.submissions as GrantSubmissionItem[];
+        setSubmissions(fetched);
+        setSelectedSub((prev) =>
           prev
-            ? res.submissions.find(
-                (s: any) => s.submission_id === prev.submission_id,
-              ) || res.submissions[0]
-            : res.submissions[0],
+            ? fetched.find((s) => s.submission_id === prev.submission_id) ||
+              fetched[0]
+            : fetched[0],
         );
         setDataSource('live');
       } else {
@@ -159,7 +176,7 @@ export default function GrantSubmissionsDashboard() {
   };
 
   useEffect(() => {
-    fetchData(1, false);
+    void Promise.resolve().then(() => fetchData(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -168,9 +185,10 @@ export default function GrantSubmissionsDashboard() {
     newStatus: string,
     reason?: string,
   ) => {
-    const applyLocalUpdate = (rec?: any) => {
-      setSubmissions((prev) =>
-        prev.map((s) => {
+    const applyLocalUpdate = (rec?: GrantSubmissionItem) => {
+      const now = Date.now();
+      setSubmissions((prev) => {
+        const next = prev.map((s) => {
           if (s.submission_id !== submissionId) return s;
           if (rec) return rec;
           return {
@@ -178,13 +196,15 @@ export default function GrantSubmissionsDashboard() {
             status: newStatus,
             statusHistory: [
               ...(s.statusHistory || []),
-              { status: newStatus, timestamp: Date.now(), reason },
+              { status: newStatus, timestamp: now, reason },
             ],
           };
-        }),
-      );
+        });
+        savePersistedState('grant_submissions', next);
+        return next;
+      });
       if (selectedSub?.submission_id === submissionId) {
-        setSelectedSub((prev: any) =>
+        setSelectedSub((prev) =>
           rec
             ? rec
             : prev
@@ -193,7 +213,7 @@ export default function GrantSubmissionsDashboard() {
                   status: newStatus,
                   statusHistory: [
                     ...(prev.statusHistory || []),
-                    { status: newStatus, timestamp: Date.now(), reason },
+                    { status: newStatus, timestamp: now, reason },
                   ],
                 }
               : prev,
@@ -411,7 +431,10 @@ export default function GrantSubmissionsDashboard() {
                           22100
                         ).toLocaleString()}
                       </strong>{' '}
-                      | Contractor: {sub.contractor?.name || sub.contractor}
+                      | Contractor:{' '}
+                      {typeof sub.contractor === 'string'
+                        ? sub.contractor
+                        : sub.contractor?.name || 'SEAI Contractor'}
                     </p>
 
                     {sub.statusHistory && sub.statusHistory.length > 0 && (
@@ -419,7 +442,7 @@ export default function GrantSubmissionsDashboard() {
                         <span className="text-slate-500 font-bold">
                           Audit Trail:
                         </span>
-                        {sub.statusHistory.map((h: any, hIdx: number) => (
+                        {sub.statusHistory.map((h, hIdx: number) => (
                           <span key={hIdx} className="flex items-center gap-1">
                             <span className="text-sky-400 font-bold">
                               {h.status}

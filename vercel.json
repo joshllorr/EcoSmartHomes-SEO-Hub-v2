@@ -214,6 +214,230 @@
       "destination": "/api/suite?route=jobs-update"
     },
     {
+      "source": "/api/seo/sitemap-scan",
+      "destination": "/api/suite?route=seo-sitemap-scan"
+    },
+    {
+      "source": "/api/seo/discover-content-ideas",
+      "destination": "/api/suite?route=seo-discover-content-ideas"
+    },
+    {
+      "source": "/api/generatePillarIdeas",
+      "destination": "/api/suite?route=seo-pillar-ideas"
+    },
+    {
+      "source": "/api/seo/link-opportunities",
+      "destination": "/api/suite?route=seo-link-opportunities"
+    },
+    {
+      "source": "/api/seo/generate-link-bait",
+      "destination": "/api/suite?route=seo-generate-link-bait"
+    },
+    {
+      "source": "/api/seo/regional/batch-generate",
+      "destination": "/api/suite?route=seo-regional-batch-generate"
+    },
+    {
+      "source": "/api/seo/backlink-scanner",
+      "destination": "/api/suite?route=seo-backlink-scanner"
+    },
+    {
+      "source": "/api/seo/build-link-bait-page",
+      "destination": "/api/suite?route=seo-build-link-bait-page"
+    },
+    {
+      "source": "/api/seo/build-pillar-page",
+      "destination": "/api/suite?route=seo-build-pillar-page"
+    },
+    {
+      "source": "/api/seo/internal-linking",
+      "destination": "/api/suite?route=seo-internal-linking"
+    },
+    {
+      "source": "/api/seo/link-bait-scanner",
+      "destination": "/api/suite?route=seo-link-bait-scanner"
+    },
+    {
+      "source": "/api/cms/publish",
+      "destination": "/api/suite?route=cms-publish"
+    },
+    {
+      "source": "/api/qa",
+      "destination": "/api/suite?route=qa"
+    },
+    {
+      "source": "/api/keywords/stability-map",
+      "destination": "/api/suite?route=keywords-stability-map"
+    },
+    {
+      "source": "/api/keywords/:id/rank-history",
+      "destination": "/api/suite?route=keywords-rank-history&id=:id"
+    },
+    {
+      "source": "/api/keywords",
+      "destination": "/api/suite?route=keywords-registry"
+    },
+    {
+      "source": "/api/predictive/dashboard",
+      "destination": "/api/suite?route=predictive-dashboard"
+    },
+    {
+      "source": "/api/unified-analytics",
+      "destination": "/api/suite?route=unified-analytics"
+    },
+    {
+      "source": "/api/analytics/ai-referrals",
+      "destination": "/api/suite?route=analytics-ai-referrals"
+    },
+    {
+      "source": "/api/automation/logs",
+      "destination": "/api/suite?route=automation-logs-panel"
+    },
+    {
+      "source": "/api/automation/refresh-queue",
+      "destination": "/api/suite?route=automation-refresh-queue"
+    },
+    {
+      "source": "/api/drift/report",
+      "destination": "/api/suite?route=drift-report-panel"
+    },
+    {
+      "source": "/api/drift/auto-repair",
+      "destination": "/api/suite?route=drift-auto-repair"
+    },
+    {
+      "source": "/api/hub-events",
+      "destination": "/api/suite?route=hub-events"
+    },
+    {
+      "source": "/api/command",
+      "destination": "/api/suite?route=hub-command"
+    },
+    {
+      "source": "/api/autonomous-decisions",
+      "destination": "/api/suite?route=autonomous-decisions"
+    },
+    {
+      "source": "/api/grants/eligibility",
+      "destination": "/api/suite?route=grants-eligibility"
+    },
+    {
+      "source": "/api/grants/submissions/:id",
+      "destination": "/api/suite?route=grants-submission-user&id=:id"
+    },
+    {
+      "source": "/api/user/me",
+      "destination": "/api/suite?route=user-me"
+    },
+    {
+      "source": "/api/paperwork/upload",
+      "destination": "/api/suite?route=paperwork-upload"
+    },
+    {
+      "source": "/api/advisor/book",
+      "destination": "/api/suite?route=advisor-book"
+    },
+    {
+      "source": "/api/advisor/reschedule",
+      "destination": "/api/suite?route=advisor-reschedule"
+    },
+    {
+      "source": "/api/advisor/cancel",
+      "destination": "/api/suite?route=advisor-cancel"
+    },
+    {
+      "source": "/api/advisor/chat",
+      "destination": "/api/suite?route=advisor-chat"
+    },
+    {
+      "source": "/api/coach/generate",
+      "destination": "/api/suite?route=coach-generate"
+    },
+    {
+      "source": "/api/coach/messages",
+      "destination": "/api/suite?route=coach-messages"
+    },
+    {
+      "source": "/api/postinstall/ber/schedule",
+      "destination": "/api/suite?route=postinstall-ber-schedule"
+    },
+    {
+      "source": "/api/postinstall/ber/upload",
+      "destination": "/api/suite?route=postinstall-ber-upload"
+    },
+    {
+      "source": "/api/postinstall/:id",
+      "destination": "/api/suite?route=postinstall-user&id=:id"
+    },
+    {
+      "source": "/api/retrofit/generate",
+      "destination": "/api/suite?route=retrofit-generate"
+    },
+    {
+      "source": "/api/retrofit/plan/:id",
+      "destination": "/api/suite?route=retrofit-plan-detail&id=:id"
+    },
+    {
+      "source": "/api/sentiment/update",
+      "destination": "/api/suite?route=sentiment-update"
+    },
+    {
+      "source": "/api/sentiment",
+      "destination": "/api/suite?route=sentiment-user"
+    },
+    {
+      "source": "/api/upgrades/recommendations/generate",
+      "destination": "/api/suite?route=upgrades-recommendations-generate"
+    },
+    {
+      "source": "/api/upgrades/recommendations",
+      "destination": "/api/suite?route=upgrades-recommendations"
+    },
+    {
+      "source": "/api/contractors/score/:id",
+      "destination": "/api/suite?route=contractor-score-detail&id=:id"
+    },
+    {
+      "source": "/api/journey/:id",
+      "destination": "/api/suite?route=journey-user&id=:id"
+    },
+    {
+      "source": "/api/marl/coordinator-state",
+      "destination": "/api/suite?route=marl-coordinator-state"
+    },
+    {
+      "source": "/api/marl/negotiation-state",
+      "destination": "/api/suite?route=marl-negotiation-state"
+    },
+    {
+      "source": "/api/marl/genomes",
+      "destination": "/api/suite?route=marl-genomes"
+    },
+    {
+      "source": "/api/marl/agent-autonomy",
+      "destination": "/api/suite?route=marl-agent-autonomy"
+    },
+    {
+      "source": "/api/marl/trigger-coordinated-cycle",
+      "destination": "/api/suite?route=marl-trigger-coordinated-cycle"
+    },
+    {
+      "source": "/api/marl/personality-shaping-cycle",
+      "destination": "/api/suite?route=marl-personality-shaping-cycle"
+    },
+    {
+      "source": "/api/rl/policy",
+      "destination": "/api/suite?route=rl-policy"
+    },
+    {
+      "source": "/api/rl/evaluate-reward",
+      "destination": "/api/suite?route=rl-evaluate-reward"
+    },
+    {
+      "source": "/api/rl/experience-replay",
+      "destination": "/api/suite?route=rl-experience-replay"
+    },
+    {
       "source": "/api/agents/:match*",
       "destination": "/api/agents/dispatch"
     },
@@ -223,6 +447,31 @@
     }
   ],
   "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(self)"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains"
+        }
+      ]
+    },
     {
       "source": "/sitemap.xml",
       "headers": [

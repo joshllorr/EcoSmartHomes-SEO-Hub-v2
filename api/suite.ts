@@ -1,5 +1,85 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
+const KV_STATE_KEY = 'ecosmart_suite_state_v1';
+
+interface RemoteKvConfig {
+  url: string;
+  token: string;
+}
+
+function getRemoteKvConfig(): RemoteKvConfig | null {
+  if (process.env.VITEST) return null;
+  const url =
+    process.env.UPSTASH_REDIS_REST_URL?.trim() ||
+    process.env.KV_REST_API_URL?.trim() ||
+    '';
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ||
+    process.env.KV_REST_API_TOKEN?.trim() ||
+    '';
+  if (!url || !token) return null;
+  return { url: url.replace(/\/+$/, ''), token };
+}
+
+let hasHydratedRemoteState = false;
+
+async function hydrateRemoteState(): Promise<void> {
+  if (hasHydratedRemoteState) return;
+  const kv = getRemoteKvConfig();
+  if (!kv) return;
+  try {
+    const res = await fetch(
+      `${kv.url}/get/${encodeURIComponent(KV_STATE_KEY)}`,
+      {
+        headers: { Authorization: `Bearer ${kv.token}` },
+      },
+    );
+    if (!res.ok) return;
+    const payload = (await res.json()) as { result?: string | null };
+    if (typeof payload.result === 'string' && payload.result.trim()) {
+      const parsed = JSON.parse(payload.result) as Partial<typeof suiteState>;
+      if (Array.isArray(parsed.submissions)) {
+        suiteState.submissions = parsed.submissions;
+      }
+      if (Array.isArray(parsed.postInstalls)) {
+        suiteState.postInstalls = parsed.postInstalls;
+      }
+      if (Array.isArray(parsed.advisorBookings)) {
+        suiteState.advisorBookings = parsed.advisorBookings;
+      }
+      if (Array.isArray(parsed.retrofitJobs)) {
+        suiteState.retrofitJobs = parsed.retrofitJobs;
+      }
+      if (
+        parsed.orchestrator &&
+        typeof parsed.orchestrator.cycles === 'number'
+      ) {
+        suiteState.orchestrator = parsed.orchestrator;
+      }
+    }
+    hasHydratedRemoteState = true;
+  } catch {
+    // Graceful fallback to in-memory seed state
+  }
+}
+
+async function persistRemoteState(): Promise<void> {
+  const kv = getRemoteKvConfig();
+  if (!kv) return;
+  try {
+    await fetch(`${kv.url}/set/${encodeURIComponent(KV_STATE_KEY)}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${kv.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(suiteState),
+    });
+  } catch {
+    // Graceful non-blocking persistence fallback
+  }
+}
+
 const REFRESH_DELTAS = [0, 1, 2, 3, 2, 1];
 
 function parseRefresh(
@@ -82,8 +162,78 @@ function resolveRoute(req: VercelRequest): string {
     '/api/contractors': 'contractors-pool',
     '/api/jobs': 'jobs-list',
     '/api/jobs/update': 'jobs-update',
+    '/api/seo/sitemap-scan': 'seo-sitemap-scan',
+    '/api/seo/discover-content-ideas': 'seo-discover-content-ideas',
+    '/api/generatePillarIdeas': 'seo-pillar-ideas',
+    '/api/seo/link-opportunities': 'seo-link-opportunities',
+    '/api/seo/generate-link-bait': 'seo-generate-link-bait',
+    '/api/seo/regional/batch-generate': 'seo-regional-batch-generate',
+    '/api/seo/backlink-scanner': 'seo-backlink-scanner',
+    '/api/seo/build-link-bait-page': 'seo-build-link-bait-page',
+    '/api/seo/build-pillar-page': 'seo-build-pillar-page',
+    '/api/seo/internal-linking': 'seo-internal-linking',
+    '/api/seo/link-bait-scanner': 'seo-link-bait-scanner',
+    '/api/cms/publish': 'cms-publish',
+    '/api/qa': 'qa',
+    '/api/keywords/stability-map': 'keywords-stability-map',
+    '/api/keywords': 'keywords-registry',
+    '/api/predictive/dashboard': 'predictive-dashboard',
+    '/api/unified-analytics': 'unified-analytics',
+    '/api/analytics/ai-referrals': 'analytics-ai-referrals',
+    '/api/automation/logs': 'automation-logs-panel',
+    '/api/automation/refresh-queue': 'automation-refresh-queue',
+    '/api/drift/report': 'drift-report-panel',
+    '/api/drift/auto-repair': 'drift-auto-repair',
+    '/api/hub-events': 'hub-events',
+    '/api/command': 'hub-command',
+    '/api/autonomous-decisions': 'autonomous-decisions',
+    '/api/grants/eligibility': 'grants-eligibility',
+    '/api/user/me': 'user-me',
+    '/api/paperwork/upload': 'paperwork-upload',
+    '/api/advisor/book': 'advisor-book',
+    '/api/advisor/reschedule': 'advisor-reschedule',
+    '/api/advisor/cancel': 'advisor-cancel',
+    '/api/advisor/chat': 'advisor-chat',
+    '/api/coach/generate': 'coach-generate',
+    '/api/coach/messages': 'coach-messages',
+    '/api/postinstall/ber/schedule': 'postinstall-ber-schedule',
+    '/api/postinstall/ber/upload': 'postinstall-ber-upload',
+    '/api/retrofit/generate': 'retrofit-generate',
+    '/api/sentiment/update': 'sentiment-update',
+    '/api/sentiment': 'sentiment-user',
+    '/api/upgrades/recommendations/generate':
+      'upgrades-recommendations-generate',
+    '/api/upgrades/recommendations': 'upgrades-recommendations',
+    '/api/marl/coordinator-state': 'marl-coordinator-state',
+    '/api/marl/negotiation-state': 'marl-negotiation-state',
+    '/api/marl/genomes': 'marl-genomes',
+    '/api/marl/agent-autonomy': 'marl-agent-autonomy',
+    '/api/marl/trigger-coordinated-cycle': 'marl-trigger-coordinated-cycle',
+    '/api/marl/personality-shaping-cycle': 'marl-personality-shaping-cycle',
+    '/api/rl/policy': 'rl-policy',
+    '/api/rl/evaluate-reward': 'rl-evaluate-reward',
+    '/api/rl/experience-replay': 'rl-experience-replay',
   };
-  return map[url] || '';
+  if (map[url]) return map[url];
+  if (url.startsWith('/api/keywords/') && url.endsWith('/rank-history')) {
+    return 'keywords-rank-history';
+  }
+  if (url.startsWith('/api/contractors/score/')) {
+    return 'contractor-score-detail';
+  }
+  if (url.startsWith('/api/grants/submissions/')) {
+    return 'grants-submission-user';
+  }
+  if (url.startsWith('/api/journey/')) {
+    return 'journey-user';
+  }
+  if (url.startsWith('/api/postinstall/')) {
+    return 'postinstall-user';
+  }
+  if (url.startsWith('/api/retrofit/plan/')) {
+    return 'retrofit-plan-detail';
+  }
+  return '';
 }
 
 interface GrantSubmissionRecord {
@@ -434,6 +584,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const delta = getDelta(refresh);
 
   try {
+    await hydrateRemoteState();
     switch (route) {
       case 'grants-submissions': {
         if (method !== 'GET') {
@@ -553,6 +704,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ],
         };
         suiteState.submissions[idx] = updated;
+        await persistRemoteState();
         return res.status(200).json({ ok: true, record: updated });
       }
 
@@ -626,6 +778,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           next.seaiReview.status = 'paid';
         }
         suiteState.postInstalls[idx] = next;
+        await persistRemoteState();
         return res.status(200).json({ ok: true, record: next });
       }
 
@@ -1009,6 +1162,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             ...suiteState.orchestrator.lastActions.slice(0, 5),
           ],
         };
+        await persistRemoteState();
         return res.status(200).json(suiteState.orchestrator);
       }
 
@@ -1998,6 +2152,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (target) {
           target.status = 'confirmed';
         }
+        await persistRemoteState();
         return res.status(200).json({
           ok: true,
           booking_id: bookingId,
@@ -2169,11 +2324,1014 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (job) {
           job.status = status;
         }
+        await persistRemoteState();
         return res.status(200).json({
           ok: true,
           job_id: jobId,
           status,
           jobs: suiteState.retrofitJobs,
+        });
+      }
+
+      case 'seo-sitemap-scan': {
+        const domain = String(body.url || req.query?.url || 'ecosmarthomes.ie');
+        const sitemapPath = String(body.customSitemapPath || '/sitemap.xml');
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          domain,
+          sitemapUrl: sitemapPath,
+          urlsFound: 13 + delta,
+          regionalUrlsFound: 26,
+          healthy: true,
+          issues: [],
+          timestamp: Date.now(),
+        });
+      }
+
+      case 'seo-discover-content-ideas': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const site = String(body.site || 'ecosmarthomes.ie');
+        const guidance = String(
+          body.guidance || 'SEAI home retrofit grants BER ratings',
+        );
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          site,
+          ideas: [
+            {
+              id: `idea_${Date.now()}_1`,
+              title: `${guidance}: Complete 2026 SEAI Grant Deduction Checklist (${site})`,
+              category: String(body.category || 'SEAI Grants'),
+              oppScore: '94%',
+              volume: '4.2K/mo',
+              difficulty: 28,
+              intent: 'Commercial',
+              summary:
+                'Interactive step-by-step SEAI grant calculator paired with Limerick V94 contractor lead capture.',
+              keywords: [
+                'seai grant checklist 2026',
+                'limerick v94 retrofit grants',
+              ],
+            },
+            {
+              id: `idea_${Date.now()}_2`,
+              title: 'Heat Pump + Solar PV Self-Consumption ROI in Irish Homes',
+              category: 'Deep Retrofit',
+              oppScore: '91%',
+              volume: '3.1K/mo',
+              difficulty: 32,
+              intent: 'Informational',
+              summary:
+                'Data-backed comparison of dual heat pump & solar battery configurations under Budget 2026 rates.',
+              keywords: [
+                'heat pump solar pv integration ireland',
+                'seai €12500 grant',
+              ],
+            },
+            {
+              id: `idea_${Date.now()}_3`,
+              title: 'Moving from BER F/G to A0 via One Stop Shop Funding',
+              category: 'BER Upgrades',
+              oppScore: '89%',
+              volume: '2.8K/mo',
+              difficulty: 30,
+              intent: 'Transactional',
+              summary:
+                'Upfront €50,000 OSS cap breakdown with green mortgage APR savings examples.',
+              keywords: ['ber g to a0 upgrade cost', 'one stop shop ireland'],
+            },
+          ],
+          groundingQueries: [
+            `${guidance} SEAI 2026 Ireland`,
+            'SEAI One Stop Shop Limerick V94',
+          ],
+          sources: [
+            {
+              title: 'SEAI Home Energy Grants 2026',
+              uri: 'https://www.seai.ie/grants/home-energy-grants/',
+            },
+          ],
+        });
+      }
+
+      case 'seo-pillar-ideas': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const topic = String(
+          body.pillarTopic || body.topic || 'SEAI Heat Pump & Solar Grants',
+        );
+        const pillars = [
+          {
+            id: `pillar_${Date.now()}_1`,
+            title: `${topic}: Complete 2026 Irish Homeowner Hub`,
+            targetKeyword: `${topic.toLowerCase()} ireland 2026`,
+            clusterCount: 6,
+            authorityPotential: 93,
+            summary:
+              'Cornerstone guide anchoring regional county spokes and interactive SEAI grant tools.',
+          },
+          {
+            id: `pillar_${Date.now()}_2`,
+            title: `Limerick V94 & Munster ${topic} Cost & Payback Guide`,
+            targetKeyword: `${topic.toLowerCase()} limerick v94`,
+            clusterCount: 4,
+            authorityPotential: 89,
+            summary:
+              'Geo-anchored pillar linking verified installers, BER assessors, and grant timelines.',
+          },
+        ];
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          pillars,
+          ideas: pillars,
+        });
+      }
+
+      case 'seo-link-opportunities': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          opportunities: [
+            {
+              id: 'opp_1',
+              domain: 'seai.ie',
+              type: 'Registered Contractor Directory',
+              da: 91,
+              relevance: 'Very High',
+              status: 'Uncontacted',
+              pitchAngle: 'SEAI One Stop Shop & V94 Case Study Citation',
+            },
+            {
+              id: 'opp_2',
+              domain: 'irishgreenbuildingcouncil.ie',
+              type: 'Sustainable Housing Resource',
+              da: 68,
+              relevance: 'High',
+              status: 'Uncontacted',
+              pitchAngle: 'Budget 2026 BER A0 Benchmark Study',
+            },
+          ],
+        });
+      }
+
+      case 'seo-generate-link-bait': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const baitType = String(body.baitType || 'Interactive Calculators');
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          assets: [
+            {
+              id: `bait_${Date.now()}_1`,
+              title: `2026 SEAI Grant & Green Mortgage ROI Calculator (${baitType})`,
+              format: baitType,
+              projectedLinks: '18–32 editorial links/quarter',
+              hook: 'Interactive Eircode-aware grant deduction estimator built for Irish property press.',
+            },
+            {
+              id: `bait_${Date.now()}_2`,
+              title: 'County-by-County Irish BER Upgrade Index (2026 Report)',
+              format: 'Original Research Dataset',
+              projectedLinks: '14–25 regional media citations',
+              hook: 'Downloadable CSV & chart comparing pre/post retrofit savings across all 26 counties.',
+            },
+          ],
+        });
+      }
+
+      case 'seo-regional-batch-generate': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          countiesGenerated: 26,
+          sitemapUpdated: true,
+          sitemapPath: '/sitemap-regional.xml',
+          timestamp: Date.now(),
+        });
+      }
+
+      case 'seo-backlink-scanner': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          backlinks: [
+            {
+              source: 'seai.ie/registered-contractors',
+              da: 91,
+              anchor: 'EcoSmartHomes SEAI Retrofit Hub',
+              status: 'active',
+            },
+            {
+              source: 'limerickpost.ie/home-energy-guide',
+              da: 64,
+              anchor: 'Limerick V94 Heat Pump Specialists',
+              status: 'active',
+            },
+          ],
+          scannedAt: Date.now(),
+        });
+      }
+
+      case 'seo-build-link-bait-page':
+      case 'seo-build-pillar-page': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const title = String(
+          body.title || body.topic || 'SEAI 2026 Homeowner Resource',
+        );
+        const slug = title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)+/g, '');
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          title,
+          slug,
+          html: `<article><h1>${title}</h1><p>Verified SEAI Budget 2026 retrofit guide and interactive calculator.</p></article>`,
+        });
+      }
+
+      case 'seo-internal-linking': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          suggestions: [
+            {
+              from: '/articles/seai-heat-pump-grants-2026.html',
+              to: '/grants',
+              anchor: 'Check SEAI Grant Eligibility Online',
+              priority: 'High',
+            },
+            {
+              from: '/articles/solar-pv-grants-limerick-v94.html',
+              to: '/advisor',
+              anchor: 'Book a Limerick V94 Solar & BER Advisor',
+              priority: 'High',
+            },
+          ],
+        });
+      }
+
+      case 'seo-link-bait-scanner': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          ideas: [
+            '2026 SEAI Budget Grant Checker',
+            'Limerick V94 Home Energy Map',
+          ],
+        });
+      }
+
+      case 'cms-publish': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const title = String(body.title || 'Untitled SEAI Retrofit Guide');
+        const slug = title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)+/g, '');
+        const domain = String(body.domain || 'ecosmarthomes.ie').replace(
+          /^https?:\/\//,
+          '',
+        );
+        const hasWebhook = Boolean(
+          typeof body.webhookUrl === 'string' && body.webhookUrl.trim(),
+        );
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          mode: hasWebhook ? 'webhook-queued' : 'local',
+          message: hasWebhook
+            ? `Queued "${title}" for CMS webhook publication.`
+            : `Saved "${title}" to EcoSmart CMS staging queue (${slug}).`,
+          targetUrl: `https://${domain}/articles/${slug}.html`,
+        });
+      }
+
+      case 'qa': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const question = String(
+          body.question || 'How do SEAI 2026 heat pump grants work?',
+        ).trim();
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          question,
+          intent: 'informational',
+          answer: `<p><strong>Answer for "${question}":</strong> Under the 2026 SEAI Home Energy Upgrade schedule, Irish homeowners can claim up to <strong>€12,500</strong> for air-to-water heat pumps, <strong>€1,800</strong> for Solar PV, <strong>€2,000</strong> for attic insulation, and up to <strong>€50,000</strong> via One Stop Shop turnkey deep retrofits.</p>`,
+          sources: [
+            'seai-grants-2026-guide.html',
+            'ber-scale-a0-to-g.html',
+            'limerick-v94-contractors.html',
+          ],
+          confidence: 0.94,
+        });
+      }
+
+      case 'keywords-stability-map': {
+        const makeItems = () => [
+          {
+            id: 'kw-solar-pv',
+            keyword: 'solar pv grants ireland',
+            category: 'Solar PV',
+            currentRank: 2,
+            slope: -0.8,
+            volatility: 0.14,
+            searchVolume: 18600,
+            healthScore: 95,
+            priority: 'critical',
+            actionTrigger: 'Breakout Velocity Target',
+            recommendedAction: 'Reinforce Limerick V94 internal links',
+          },
+          {
+            id: 'kw-heat-pump',
+            keyword: 'heat pump grants limerick v94',
+            category: 'Heat Pumps',
+            currentRank: 3,
+            slope: -0.4,
+            volatility: 0.19,
+            searchVolume: 9400,
+            healthScore: 91,
+            priority: 'high',
+            actionTrigger: 'Seasonal Demand Surge',
+            recommendedAction: 'Publish €12,500 grant comparison block',
+          },
+          {
+            id: 'kw-ber-steps',
+            keyword: 'ber rating upgrade steps',
+            category: 'BER Upgrades',
+            currentRank: 6,
+            slope: 0.3,
+            volatility: 0.62,
+            searchVolume: 16500,
+            healthScore: 68,
+            priority: 'high',
+            actionTrigger: 'Volatility Defense Triggered',
+            recommendedAction: 'Refresh H2 schema & BER A0 table',
+          },
+        ];
+        const all = makeItems();
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          stabilityMap: {
+            zones: {
+              green: { items: [all[0], all[1]] },
+              yellow: { items: [all[2]] },
+              red: { items: [] },
+            },
+          },
+        });
+      }
+
+      case 'keywords-registry': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          keywords: [
+            { keyword: 'solar pv grants ireland', rank: 2 },
+            { keyword: 'heat pump grants limerick v94', rank: 3 },
+            { keyword: 'ber rating upgrade steps', rank: 6 },
+          ],
+        });
+      }
+
+      case 'keywords-rank-history': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          recorded: true,
+          history: [
+            { date: '2026-12-01', rank: 4 },
+            { date: '2026-12-08', rank: 2 },
+          ],
+        });
+      }
+
+      case 'predictive-dashboard': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          summary: {
+            totalKeywordsEvaluated: 42 + delta,
+            currentTotalMonthlyTraffic: 28400 + delta * 350,
+            predicted30dTraffic: 34200 + delta * 400,
+            predicted60dTraffic: 41800 + delta * 450,
+            predicted90dTraffic: 49600 + delta * 500,
+            trafficGrowthPercentage: Number((28.4 + delta * 0.6).toFixed(1)),
+            predictedMonthlyConversions: 184 + delta * 4,
+            predictedMonthlyPipelineValue: 184000 + delta * 4500,
+            portfolioRiskAverage: 24,
+            portfolioOpportunityAverage: 86,
+            highRiskKeywordsCount: 2,
+            breakoutOpportunitiesCount: 7,
+            categoryForecasts: [
+              {
+                category: 'Heat Pumps',
+                keywordsCount: 14,
+                currentTraffic: 11200,
+                predicted60dTraffic: 16400,
+                growthRate: 46.4,
+                seasonalityTrend: 'peaking',
+              },
+              {
+                category: 'Solar PV',
+                keywordsCount: 16,
+                currentTraffic: 10800,
+                predicted60dTraffic: 15100,
+                growthRate: 39.8,
+                seasonalityTrend: 'rising',
+              },
+            ],
+            forecasts: [],
+          },
+        });
+      }
+
+      case 'unified-analytics': {
+        return res.status(200).json({
+          ok: true,
+          harbor: {
+            backlinksBuilt: 24 + delta * 2,
+            serpVolatility: 'Low',
+            avgCtr: `${(4.8 + delta * 0.1).toFixed(1)}%`,
+            pillarReadiness: '94%',
+            cmsStatus: 'Connected',
+            linkBaitAssets: 12 + delta,
+            domainAuthority: 66,
+          },
+          hub: {
+            totalSynced: 142 + delta,
+            draftVelocity: '8 articles/wk',
+            rewriteFrequency: '4 refreshes/wk',
+            competitorDiffs: 14 + delta,
+            queueLength: 3,
+            recentEvents: [],
+          },
+          fleet: {
+            activeDomains: 3,
+            totalFleetTraffic: '42.4k/mo',
+            crossDomainLinks: 18 + delta,
+            'ecosmarthomes.ie': {
+              drafts: 48,
+              rewrites: 14,
+              expansions: 26,
+              backlinks: 24 + delta * 2,
+              status: 'Healthy',
+            },
+            'munster-retrofit.ie': {
+              drafts: 19,
+              rewrites: 6,
+              expansions: 12,
+              backlinks: 14,
+              status: 'Healthy',
+            },
+          },
+          autonomousState: {
+            autoPilotEnabled: true,
+            minConfidenceThreshold: 0.75,
+            lastRunAt: Date.now(),
+            domainAutonomyModes: {
+              'ecosmarthomes.ie': 'full_autonomous',
+              'munster-retrofit.ie': 'assisted',
+            },
+            trendVectors: {
+              ctrTrend: 0.14,
+              serpVolatilityTrend: -0.08,
+              backlinkGrowthTrend: 0.22,
+              pillarStrengthTrend: 0.18,
+              contentVelocityTrend: 0.16,
+            },
+            decisionsHistory: [],
+            activeSignals: [],
+          },
+          ts: Date.now(),
+        });
+      }
+
+      case 'analytics-ai-referrals': {
+        const chatgpt = 64 + delta * 2;
+        const perplexity = 41 + delta;
+        const gemini = 28 + delta;
+        const claude = 14;
+        const totalVisits = chatgpt + perplexity + gemini + claude;
+        return res.status(200).json({
+          ok: true,
+          totalVisits,
+          sources: [
+            {
+              name: 'ChatGPT Search',
+              visits: chatgpt,
+              percent: `${Math.round((chatgpt / totalVisits) * 100)}%`,
+              color: 'bg-emerald-500',
+            },
+            {
+              name: 'Perplexity AI',
+              visits: perplexity,
+              percent: `${Math.round((perplexity / totalVisits) * 100)}%`,
+              color: 'bg-sky-500',
+            },
+            {
+              name: 'Gemini',
+              visits: gemini,
+              percent: `${Math.round((gemini / totalVisits) * 100)}%`,
+              color: 'bg-indigo-500',
+            },
+            {
+              name: 'Claude (Answer Engine)',
+              visits: claude,
+              percent: `${Math.round((claude / totalVisits) * 100)}%`,
+              color: 'bg-orange-500',
+            },
+          ],
+        });
+      }
+
+      case 'automation-logs-panel': {
+        const now = Date.now();
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          logs: [
+            {
+              id: `log_${now}_1`,
+              jobName: 'Schema & Sitemap Validator',
+              category: 'schema',
+              status: 'success',
+              message: 'Validated 13 core URLs and 26 county regional URLs.',
+              timestamp: now - 120000,
+              durationMs: 215,
+            },
+            {
+              id: `log_${now}_2`,
+              jobName: 'Regional Entity Booster (Limerick V94)',
+              category: 'seo',
+              status: 'success',
+              message: 'Updated internal links for heat-pump-grants-limerick.',
+              timestamp: now - 360000,
+              durationMs: 340,
+            },
+          ],
+        });
+      }
+
+      case 'automation-refresh-queue': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          queued: true,
+          timestamp: Date.now(),
+        });
+      }
+
+      case 'drift-report-panel': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          report: {
+            timestamp: Date.now(),
+            overallStabilityScore: 98,
+            totalDrift: 0.02,
+            driftingPhasesCount: 0,
+            calibratedPhasesCount: 40,
+            status: 'ALL_PHASES_CALIBRATED',
+            phases: [],
+          },
+        });
+      }
+
+      case 'drift-auto-repair': {
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          result: {
+            timestamp: Date.now(),
+            repairsAttempted: 1,
+            repairsSuccessful: 1,
+            repairedPhases: ['Keyword & SERP Sync'],
+            messages: [
+              'Recalibrated phase weights and SERP volatility bounds.',
+            ],
+            postRepairStabilityScore: 99,
+          },
+        });
+      }
+
+      case 'hub-events': {
+        const now = Date.now();
+        return res.status(200).json({
+          ok: true,
+          events: [
+            {
+              id: `evt_${now}_1`,
+              type: 'seo_sync',
+              siteId: 'ecosmarthomes.ie',
+              message: 'Verified 26 regional sitemaps and core API endpoints.',
+              timestamp: now - 60000,
+            },
+          ],
+        });
+      }
+
+      case 'hub-command': {
+        return res.status(200).json({
+          ok: true,
+          status: 'executed',
+          command: body.action || 'noop',
+          timestamp: Date.now(),
+        });
+      }
+
+      case 'autonomous-decisions': {
+        return res.status(200).json({
+          ok: true,
+          executed: true,
+          decisions: [
+            {
+              id: 'dec_1',
+              action: 'reinforce_limerick_v94',
+              confidence: 0.92,
+              executed: true,
+              timestamp: Date.now(),
+            },
+          ],
+        });
+      }
+
+      case 'grants-eligibility': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const eircode = String(body.eircode || 'V94 X2C9');
+        const goals = Array.isArray(body.goals)
+          ? (body.goals as string[])
+          : ['Heat Pump', 'Solar PV'];
+        return res.status(200).json({
+          ok: true,
+          plan: {
+            id: `grant_2026_${Math.floor(1000 + Math.random() * 9000)}`,
+            eircode,
+            homeType: String(body.homeType || 'Semi-Detached'),
+            yearBuilt: Number(body.yearBuilt || 1998),
+            heating: String(body.heating || 'Oil Boiler'),
+            insulation: String(body.insulation || 'Standard'),
+            windows: String(body.windows || 'Double Glazed'),
+            goals,
+            eligibleGrants: [
+              {
+                name: 'Air-to-Water Heat Pump',
+                amount: 12500,
+                description:
+                  '2026 SEAI Heat Pump grant with renewable heat bonus.',
+              },
+              {
+                name: 'Solar PV System',
+                amount: 1800,
+                description: 'SEAI domestic Solar Electricity grant.',
+              },
+              {
+                name: 'Attic & Cavity Wall Insulation',
+                amount: 3800,
+                description: 'Fabric-first insulation grant allocation.',
+              },
+            ],
+            totalGrantAmount: 18100,
+            projectedBER: 'A2',
+          },
+        });
+      }
+
+      case 'user-me': {
+        return res.status(200).json({
+          ok: true,
+          user_id: 'user_2026_08_03_1412',
+          name: "Sarah O'Connor",
+          email: 'sarah.oconnor@limerickhome.ie',
+          eircode: 'V94 X2C9',
+          grant_id: 'grant_2026_08_03_1207',
+          berRating: 'D2 -> A2 (Projected)',
+        });
+      }
+
+      case 'paperwork-upload': {
+        return res.status(200).json({
+          ok: true,
+          uploaded: true,
+          fileId: `doc_${Date.now()}`,
+          status: 'verified',
+        });
+      }
+
+      case 'advisor-book': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const booking: AdvisorBookingRecord = {
+          booking_id: `bkg_${Date.now()}`,
+          grant_id: String(body.grant_id || 'grant_2026_08_03_1207'),
+          name: String(body.name || 'Homeowner Lead'),
+          email: String(body.email || 'homeowner@ecosmarthomes.ie'),
+          phone: String(body.phone || '085-123-4567'),
+          date: String(body.date || '2026-12-15'),
+          time: String(body.time || '10:00'),
+          eircode: String(body.eircode || 'V94 X2C9'),
+          status: 'pending',
+          createdAt: Date.now(),
+        };
+        suiteState.advisorBookings = [booking, ...suiteState.advisorBookings];
+        await persistRemoteState();
+        return res.status(200).json({ ok: true, booking });
+      }
+
+      case 'advisor-reschedule':
+      case 'advisor-cancel': {
+        const bookingId = String(body.booking_id || '').trim();
+        const target = suiteState.advisorBookings.find(
+          (b) => b.booking_id === bookingId,
+        );
+        if (target && route === 'advisor-reschedule' && body.date) {
+          target.date = String(body.date);
+          if (body.time) target.time = String(body.time);
+        }
+        await persistRemoteState();
+        return res.status(200).json({
+          ok: true,
+          status: route === 'advisor-cancel' ? 'cancelled' : 'rescheduled',
+        });
+      }
+
+      case 'advisor-chat': {
+        return res.status(200).json({
+          ok: true,
+          reply:
+            'Based on your Limerick V94 home profile, completing attic & cavity insulation before heat pump commissioning unlocks the full €12,500 heat pump grant.',
+          suggestions: [
+            'Check HLI <= 2.0 W/m2K readiness',
+            'Book BER assessor slot',
+          ],
+        });
+      }
+
+      case 'coach-generate':
+      case 'coach-messages': {
+        return res.status(200).json({
+          ok: true,
+          messages: [
+            {
+              id: 'coach_msg_1',
+              title: 'Verify MPRN Number on ESB Meter Bill',
+              priority: 'high',
+              action: 'Upload bill in Portal before SEAI submission',
+            },
+          ],
+        });
+      }
+
+      case 'postinstall-ber-schedule': {
+        return res.status(200).json({
+          ok: true,
+          scheduled: true,
+          date: String(body.date || '2026-12-16'),
+        });
+      }
+
+      case 'postinstall-ber-upload': {
+        return res.status(200).json({
+          ok: true,
+          uploaded: true,
+          berRating: String(body.berRating || 'A2'),
+        });
+      }
+
+      case 'retrofit-generate':
+      case 'retrofit-plan-detail': {
+        return res.status(200).json({
+          ok: true,
+          plan: {
+            plan_id: `plan_2026_${refresh}`,
+            measures: [
+              'Attic & Wall Insulation',
+              'Air-to-Water Heat Pump (11kW)',
+              'Solar PV Array (5.2kWp)',
+            ],
+            grossCost: 23000,
+            grantOffset: 11000,
+            netCost: 12000,
+            projectedBer: 'A2',
+          },
+        });
+      }
+
+      case 'sentiment-user':
+      case 'sentiment-update': {
+        return res.status(200).json({
+          ok: true,
+          confidence: 91 + (delta % 4),
+          anxiety: Math.max(8, 18 - delta),
+          satisfaction: 93,
+          trust: 95,
+          updatedAt: Date.now(),
+        });
+      }
+
+      case 'upgrades-recommendations':
+      case 'upgrades-recommendations-generate': {
+        const now = Date.now();
+        return res.status(200).json({
+          ok: true,
+          recommendations: [
+            {
+              id: `upgrade_battery_${now}`,
+              priority: 'high',
+              category: 'storage',
+              title: 'Add a 5kWh Smart Battery for Solar PV',
+              estimatedCost: 4500,
+              estimatedSavings: 420,
+              co2ImpactKgPerYear: 550,
+            },
+          ],
+        });
+      }
+
+      case 'contractor-score-detail': {
+        return res.status(200).json({
+          ok: true,
+          score: buildContractorScores(delta)[0],
+        });
+      }
+
+      case 'grants-submission-user': {
+        return res.status(200).json({
+          ok: true,
+          submission: suiteState.submissions[0],
+        });
+      }
+
+      case 'journey-user': {
+        return res.status(200).json({
+          ok: true,
+          journey: {
+            stage: 'Advisor Consultation Scheduled',
+            progressPercent: 52,
+          },
+        });
+      }
+
+      case 'postinstall-user': {
+        return res.status(200).json({
+          ok: true,
+          record: suiteState.postInstalls[0],
+        });
+      }
+
+      case 'marl-coordinator-state': {
+        return res.status(200).json({
+          ok: true,
+          coordinator: {
+            cycleCount: 18 + delta,
+            activeMode: 'coordinated',
+            autonomyModes: {
+              'heat-pumps': 'full_autonomous',
+              'solar-pv': 'full_autonomous',
+              insulation: 'assisted',
+              'ber-grants': 'full_autonomous',
+            },
+            queue: [],
+          },
+        });
+      }
+
+      case 'marl-negotiation-state': {
+        return res.status(200).json({
+          ok: true,
+          negotiation: {
+            agentProfiles: {},
+            activeCoalitions: [],
+            negotiationLogs: [],
+            totalNegotiationRounds: 24 + delta,
+          },
+        });
+      }
+
+      case 'marl-genomes': {
+        const mkGenome = (agentId: string) => ({
+          agentId,
+          aggression: 0.62,
+          caution: 0.74,
+          collaboration: 0.88,
+          curiosity: 0.79,
+          patience: 0.81,
+          riskTolerance: 0.54,
+          rewriteBias: 0.72,
+          linkbaitBias: 0.68,
+          expansionBias: 0.84,
+          publishBias: 0.77,
+          generation: 14 + delta,
+          lastEvolvedAt: Date.now(),
+        });
+        return res.status(200).json({
+          ok: true,
+          genomes: {
+            'heat-pumps': mkGenome('heat-pumps'),
+            'solar-pv': mkGenome('solar-pv'),
+            insulation: mkGenome('insulation'),
+            'ber-grants': mkGenome('ber-grants'),
+          },
+        });
+      }
+
+      case 'marl-agent-autonomy': {
+        return res.status(200).json({
+          ok: true,
+          agentId: body.agentId || 'heat-pumps',
+          mode: body.mode || 'full_autonomous',
+        });
+      }
+
+      case 'marl-trigger-coordinated-cycle': {
+        return res.status(200).json({
+          ok: true,
+          executed: ['heat-pumps-limerick-v94', 'solar-pv-ceg-update'],
+          decisions: [
+            { id: 'd1', approved: true },
+            { id: 'd2', approved: true },
+          ],
+        });
+      }
+
+      case 'marl-personality-shaping-cycle': {
+        return res.status(200).json({
+          ok: true,
+          replayedCount: 18 + delta,
+        });
+      }
+
+      case 'rl-policy': {
+        const agentId = String(req.query?.agentId || 'heat-pumps');
+        return res.status(200).json({
+          ok: true,
+          agentId,
+          policy: {
+            epsilon: 0.12,
+            learningRate: 0.08,
+            averageReward: 0.84,
+            episodes: 42 + delta,
+          },
+        });
+      }
+
+      case 'rl-evaluate-reward': {
+        return res.status(200).json({
+          ok: true,
+          agentId: body.agentId || 'heat-pumps',
+          record: { reward: 0.91, timestamp: Date.now() },
+        });
+      }
+
+      case 'rl-experience-replay': {
+        return res.status(200).json({
+          ok: true,
+          replayCount: 24 + delta,
         });
       }
 

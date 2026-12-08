@@ -6,16 +6,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import {
-  Cpu,
-  Activity,
-  RefreshCw,
-  Zap,
-  TrendingUp,
-  ShieldAlert,
-  BarChart2,
-  CheckCircle,
-} from 'lucide-react';
+import { Cpu, RefreshCw, Zap, CheckCircle } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
 import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
@@ -91,7 +82,7 @@ export default function Simulation() {
   };
 
   useEffect(() => {
-    fetchSimulation(1, false);
+    void Promise.resolve().then(() => fetchSimulation(1, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

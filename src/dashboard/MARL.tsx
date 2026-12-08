@@ -6,14 +6,7 @@
  */
 
 import { useState } from 'react';
-import {
-  Cpu,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-  UserCheck,
-  ShieldAlert,
-} from 'lucide-react';
+import { RotateCcw, UserCheck } from 'lucide-react';
 import { apiPost } from '../hooks/useApi';
 import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
@@ -31,6 +24,17 @@ interface MARLState {
   confidence: number;
   votes?: AgentVote[];
   timestamp?: number;
+}
+
+interface MarlApiResponse {
+  ok?: boolean;
+  marl?: MARLState;
+  message?: string;
+  consensus?: {
+    score: number;
+    approved: boolean;
+    votes: Array<{ agent: string; vote: string; weight: number }>;
+  };
 }
 
 export default function MARL() {
@@ -58,7 +62,7 @@ export default function MARL() {
     try {
       setLoading(true);
       setRollbackMsg(null);
-      let res: any;
+      let res: MarlApiResponse;
       try {
         res = await apiPost('/api/marl/rollback-decision', {
           lastAction: marlState.lastAction,
@@ -82,7 +86,7 @@ export default function MARL() {
             rollbackRequired: !res.consensus.approved,
             rollbackScore: Number((1 - res.consensus.score).toFixed(2)),
             confidence: 0.96,
-            votes: res.consensus.votes.map((v: any) => ({
+            votes: res.consensus.votes.map((v) => ({
               name: v.agent,
               rollback: v.vote === 'reject',
               weight: v.weight,

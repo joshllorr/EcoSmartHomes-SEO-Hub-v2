@@ -5,14 +5,8 @@
  * Displays discovered backlinks, AI quality scores, anchor text, and KV historical crawls.
  */
 
-import { useState, useEffect } from 'react';
-import {
-  Link2,
-  Sparkles,
-  RefreshCw,
-  ExternalLink,
-  ShieldCheck,
-} from 'lucide-react';
+import { useState } from 'react';
+import { Link2, RefreshCw } from 'lucide-react';
 import { apiPost } from '../hooks/useApi';
 import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
