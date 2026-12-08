@@ -18,6 +18,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface FusionLogItem {
   fusion: {
@@ -29,16 +30,17 @@ interface FusionLogItem {
   timestamp: number;
 }
 
-export default function Fusion() {
-  const [loading, setLoading] = useState(false);
-  const [fusionLogs, setFusionLogs] = useState<FusionLogItem[]>([
+const getFallbackFusionLogs = (syncCount: number): FusionLogItem[] => {
+  const now = Date.now();
+  const delta = getRefreshDelta(syncCount);
+  const logs: FusionLogItem[] = [
     {
       fusion: {
         reason: 'High reward + strong regional demand -> expand regions.',
-        signalStrength: 0.9,
+        signalStrength: Number(Math.min(0.98, 0.9 + delta * 0.02).toFixed(2)),
         suggestedActionType: 'adjust-regions',
       },
-      timestamp: Date.now() - 3600000,
+      timestamp: now - 3600000,
     },
     {
       fusion: {
@@ -46,7 +48,7 @@ export default function Fusion() {
         signalStrength: 0.8,
         suggestedActionType: 'adjust-keywords',
       },
-      timestamp: Date.now() - 7200000,
+      timestamp: now - 7200000,
     },
     {
       fusion: {
@@ -54,29 +56,59 @@ export default function Fusion() {
         signalStrength: 0.7,
         suggestedActionType: 'adjust-bidding',
       },
-      timestamp: Date.now() - 14400000,
+      timestamp: now - 14400000,
     },
-  ]);
+  ];
+  if (syncCount > 1) {
+    logs.unshift({
+      fusion: {
+        reason: `Sync #${syncCount}: Strong SEAI heat pump SERP momentum + paid CTR uplift.`,
+        signalStrength: 0.94,
+        suggestedActionType: 'amplify-limerick-v94',
+      },
+      timestamp: now,
+    });
+  }
+  return logs;
+};
 
-  const fetchFusionHistory = async () => {
+export default function Fusion() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
+  const [fusionLogs, setFusionLogs] = useState<FusionLogItem[]>(() =>
+    getFallbackFusionLogs(1),
+  );
+
+  const fetchFusionHistory = async (nextSync = syncCount, isManual = false) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/fusion/history');
-      if (res.ok && res.history) {
+      const res = await apiGet(`/api/fusion/history?refresh=${nextSync}`);
+      if (res?.ok && res.history) {
         const list = Object.values(res.history) as FusionLogItem[];
         if (list.length) {
           setFusionLogs(list.sort((a, b) => b.timestamp - a.timestamp));
         }
+        setDataSource('live');
+      } else {
+        setFusionLogs(getFallbackFusionLogs(nextSync));
+        setDataSource('fallback');
       }
     } catch (err) {
-      console.error('Fusion history fetch error', err);
+      console.warn('Fusion history fallback:', err);
+      setFusionLogs(getFallbackFusionLogs(nextSync));
+      setDataSource('fallback');
     } finally {
+      if (isManual) setSyncCount(nextSync);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchFusionHistory();
+    fetchFusionHistory(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -89,12 +121,17 @@ export default function Fusion() {
           <h2 className="text-lg font-bold text-white mt-0.5">
             Autonomous SEO + Ads Fusion Console
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={dataSource}
+          />
         </div>
 
         <button
-          onClick={fetchFusionHistory}
+          onClick={() => fetchFusionHistory(syncCount + 1, true)}
           disabled={loading}
-          className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
+          className="px-4 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           {loading ? 'Refreshing...' : 'Fetch Fusion Log'}

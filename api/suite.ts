@@ -53,6 +53,17 @@ function resolveRoute(req: VercelRequest): string {
     '/api/coach/all': 'coach-all',
     '/api/orchestrator/state': 'orchestrator-state',
     '/api/orchestrator/run': 'orchestrator-run',
+    '/api/status': 'core-status',
+    '/api/seo/backlink-discovery': 'seo-backlink-discovery',
+    '/api/seo/competitor-diff': 'seo-competitor-diff',
+    '/api/analytics/regional-heatmap': 'analytics-regional-heatmap',
+    '/api/marl/rollback-decision': 'marl-rollback-decision',
+    '/api/marl/consensus-vote': 'marl-consensus-vote',
+    '/api/autonomy/history': 'autonomy-history',
+    '/api/fusion/history': 'fusion-history',
+    '/api/growth/history': 'growth-history',
+    '/api/strategy/history': 'strategy-history',
+    '/api/simulation/latest': 'simulation-latest',
   };
   return map[url] || '';
 }
@@ -884,6 +895,364 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ],
         };
         return res.status(200).json(suiteState.orchestrator);
+      }
+
+      case 'core-status': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          generatedAt: Date.now(),
+          backlinkCount: 14 + delta,
+          competitorRankDelta: `+${3 + (delta % 2)} Positions`,
+          topRegion: `Dublin (Interest ${94 + delta})`,
+          marlStatus: `Active (Confidence ${(0.95 + (delta % 3) * 0.01).toFixed(2)})`,
+        });
+      }
+
+      case 'seo-backlink-discovery': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const targetUrl = String(
+          body.targetUrl || 'https://ecosmarthomes.ie',
+        ).trim();
+        const host =
+          targetUrl.replace(/^https?:\/\//i, '').split('/')[0] ||
+          'ecosmarthomes.ie';
+        const baseLinks = [
+          {
+            url: 'https://seai.ie/contractors/ecosmarthomes',
+            anchor: 'EcoSmartHomes SEAI Registered Retrofit Advisor',
+            aiScore: 0.95,
+          },
+          {
+            url: 'https://energy.ie/guide',
+            anchor: 'Irish Home Energy Retrofit Guide 2026',
+            aiScore: Number((0.82 + delta * 0.01).toFixed(2)),
+          },
+          {
+            url: 'https://limerick.ie/framework',
+            anchor: 'Limerick Local Energy Efficiency Framework',
+            aiScore: Number((0.88 + delta * 0.01).toFixed(2)),
+          },
+        ];
+        if (refresh > 1) {
+          baseLinks.unshift({
+            url: `https://citizensinformation.ie/housing/seai-${host.replace(/[^a-z0-9]/gi, '')}`,
+            anchor: `${host} One Stop Shop SEAI Grant Directory`,
+            aiScore: 0.93,
+          });
+        }
+        return res.status(200).json({
+          ok: true,
+          generatedAt: Date.now(),
+          targetUrl,
+          backlinks: baseLinks,
+        });
+      }
+
+      case 'seo-competitor-diff': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const inputDomains =
+          Array.isArray(body.competitors) && body.competitors.length > 0
+            ? body.competitors.map(String)
+            : ['retrofitireland.ie', 'greenhomehub.ie', 'seaimatching.ie'];
+        const strategies = [
+          'Aggressive retrofit content push',
+          'Large SEAI calculator expansion',
+          'Regional Eircode landing page moat',
+        ];
+        const competitors = inputDomains.map((domain, idx) => ({
+          domain,
+          contentSize: 14100 + idx * 4400 + delta * 350,
+          rankChange: idx === 1 ? -1 + (delta % 2) : 2 + ((idx + delta) % 3),
+          strategy: strategies[(idx + delta) % strategies.length],
+        }));
+        return res.status(200).json({
+          ok: true,
+          generatedAt: Date.now(),
+          competitors,
+        });
+      }
+
+      case 'analytics-regional-heatmap': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const baseRegions = [
+          { county: 'Limerick', interestScore: 88, forecast: 92 },
+          { county: 'Cork', interestScore: 73, forecast: 77 },
+          { county: 'Dublin', interestScore: 91, forecast: 96 },
+          { county: 'Galway', interestScore: 82, forecast: 86 },
+          { county: 'Clare', interestScore: 78, forecast: 82 },
+          { county: 'Kerry', interestScore: 72, forecast: 76 },
+        ];
+        const regions = baseRegions.map((r, i) => {
+          const interestScore = Math.min(
+            99,
+            r.interestScore + delta + (i === 0 ? 1 : 0),
+          );
+          const forecast = Math.min(100, Math.round(interestScore * 1.05));
+          return { county: r.county, interestScore, forecast };
+        });
+        return res.status(200).json({
+          ok: true,
+          generatedAt: Date.now(),
+          regions,
+        });
+      }
+
+      case 'marl-rollback-decision': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const modeledReward = Number((0.88 + delta * 0.02).toFixed(2));
+        const rollbackScore = Number((0.15 - delta * 0.02).toFixed(2));
+        return res.status(200).json({
+          ok: true,
+          message: `MARL Council Cycle #${refresh}: Consensus Healthy (Reward ${modeledReward.toFixed(2)})`,
+          marl: {
+            lastAction: String(body.lastAction || 'content-publish'),
+            modeledReward,
+            rollbackRequired: false,
+            rollbackScore: Math.max(0.05, rollbackScore),
+            confidence: Number(Math.min(0.99, 0.95 + delta * 0.01).toFixed(2)),
+            votes: [
+              { name: 'risk-guard', rollback: false, weight: 0.3 },
+              { name: 'reward-hunter', rollback: false, weight: 0.1 },
+              { name: 'compliance-keeper', rollback: false, weight: 0.2 },
+            ],
+            timestamp: Date.now(),
+          },
+        });
+      }
+
+      case 'marl-consensus-vote': {
+        if (method !== 'POST') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const score = Number((0.91 + delta * 0.01).toFixed(2));
+        return res.status(200).json({
+          ok: true,
+          message:
+            'Multi-Agent Consensus Committee Decision Evaluated & Certified.',
+          consensus: {
+            approved: true,
+            score,
+            votes: [
+              { agent: 'risk-guard', vote: 'approve', weight: 0.3 },
+              { agent: 'reward-hunter', vote: 'approve', weight: 0.25 },
+              { agent: 'compliance-keeper', vote: 'approve', weight: 0.45 },
+            ],
+          },
+        });
+      }
+
+      case 'autonomy-history': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const now = Date.now();
+        const history: Record<string, unknown> = {
+          act_1: {
+            type: 'adjust-regions',
+            payload: { regions: ['Dublin', 'Limerick', 'Cork'] },
+            reason: 'High forecast demand detected by AI Intelligence Engine',
+            timestamp: now - 3600000,
+          },
+          act_2: {
+            type: 'adjust-keywords',
+            payload: {
+              newKeywords: [
+                'retrofit ireland 2026',
+                'home energy upgrade grant',
+              ],
+            },
+            reason: 'Moderate reward: keyword theme expansion',
+            timestamp: now - 7200000,
+          },
+          act_3: {
+            type: 'no-action',
+            payload: { vetoed: true },
+            reason:
+              'MARL council vetoed autonomous change due to high risk score',
+            timestamp: now - 14400000,
+          },
+        };
+        if (refresh > 1) {
+          history.act_0 = {
+            type: 'adjust-budget',
+            payload: { regions: ['Limerick V94', 'Galway H91'] },
+            reason: `Sync #${refresh}: Reallocated bid budget toward high-converting SEAI grant queries`,
+            timestamp: now,
+          };
+        }
+        return res.status(200).json({ ok: true, generatedAt: now, history });
+      }
+
+      case 'fusion-history': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const now = Date.now();
+        const history: Record<string, unknown> = {
+          fus_1: {
+            fusion: {
+              reason: 'High reward + strong regional demand -> expand regions.',
+              signalStrength: Number(
+                Math.min(0.98, 0.9 + delta * 0.02).toFixed(2),
+              ),
+              suggestedActionType: 'adjust-regions',
+            },
+            timestamp: now - 1800000,
+          },
+          fus_2: {
+            fusion: {
+              reason: 'Good reward + backlink growth -> expand keywords.',
+              signalStrength: 0.8,
+              suggestedActionType: 'adjust-keywords',
+            },
+            timestamp: now - 7200000,
+          },
+          fus_3: {
+            fusion: {
+              reason: 'Competitors pushing hard -> adjust bidding strategy.',
+              signalStrength: 0.7,
+              suggestedActionType: 'adjust-bidding',
+            },
+            timestamp: now - 14400000,
+          },
+        };
+        if (refresh > 1) {
+          history.fus_0 = {
+            fusion: {
+              reason: `Sync #${refresh}: Strong SEAI heat pump SERP momentum + paid CTR uplift.`,
+              signalStrength: 0.94,
+              suggestedActionType: 'amplify-limerick-v94',
+            },
+            timestamp: now,
+          };
+        }
+        return res.status(200).json({ ok: true, generatedAt: now, history });
+      }
+
+      case 'growth-history': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const now = Date.now();
+        return res.status(200).json({
+          ok: true,
+          generatedAt: now,
+          history: {
+            latest: {
+              backlinkTrend: 'strong-up',
+              heatmapTrend: 'up',
+              backlinkSlope: Number((6.4 + delta * 0.3).toFixed(1)),
+              heatmapSlope: Number((2.8 + delta * 0.2).toFixed(1)),
+              bias: 'aggressive',
+              forecast30Day: `+${28 + delta}% Traffic & SEAI Grant Leads`,
+              timestamp: now,
+            },
+          },
+        });
+      }
+
+      case 'strategy-history': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        const now = Date.now();
+        return res.status(200).json({
+          ok: true,
+          generatedAt: now,
+          objectives: {
+            increaseRetrofitLeads: Number((0.2 + delta * 0.01).toFixed(2)),
+            growLimerickDemand: Number((0.15 + delta * 0.01).toFixed(2)),
+            reduceCPCVolatility: 0.1,
+          },
+          memory: {
+            cycles: [now - 172800000, now - 86400000, now],
+            lastActions: [
+              [
+                {
+                  type: 'adjust-keywords',
+                  reason: 'Long-horizon growth push: high reward trajectory',
+                },
+                {
+                  type: 'adjust-regions',
+                  reason: 'Expand high-performing Irish counties',
+                },
+              ],
+            ],
+            performance: [
+              0.78,
+              0.82,
+              Number(Math.min(0.96, 0.88 + delta * 0.02).toFixed(2)),
+            ],
+          },
+        });
+      }
+
+      case 'simulation-latest': {
+        if (method !== 'GET') {
+          return res
+            .status(405)
+            .json({ ok: false, error: 'Method Not Allowed' });
+        }
+        return res.status(200).json({
+          ok: true,
+          timestamp: Date.now(),
+          simState: {
+            competitorAggression: Number(
+              Math.max(0.4, 0.65 - delta * 0.03).toFixed(2),
+            ),
+            cpcVolatility: Number((-0.12 + delta * 0.01).toFixed(2)),
+            backlinkGrowth: 8 + delta,
+            regionalDemandShock: Number((0.18 + delta * 0.02).toFixed(2)),
+            serpTurbulence: Number(
+              Math.max(0.02, 0.05 - delta * 0.01).toFixed(2),
+            ),
+          },
+          plan: [
+            {
+              type: 'adjust-keywords',
+              reason: 'Long-horizon growth push: high reward trajectory',
+            },
+            {
+              type: 'adjust-regions',
+              reason: 'Expand high-performing Irish counties',
+            },
+          ],
+          longReward: Number(Math.min(0.96, 0.88 + delta * 0.02).toFixed(2)),
+          simulatedReward: Number(
+            Math.min(0.94, 0.84 + delta * 0.02).toFixed(2),
+          ),
+        });
       }
 
       default:

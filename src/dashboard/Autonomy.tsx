@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { SyncStatusBadge } from './suiteSyncHelper';
 
 interface CampaignActionItem {
   type: string;
@@ -25,14 +26,16 @@ interface CampaignActionItem {
   timestamp: number;
 }
 
-export default function Autonomy() {
-  const [loading, setLoading] = useState(false);
-  const [actions, setActions] = useState<CampaignActionItem[]>([
+const getFallbackAutonomyActions = (
+  syncCount: number,
+): CampaignActionItem[] => {
+  const now = Date.now();
+  const base: CampaignActionItem[] = [
     {
       type: 'adjust-regions',
       payload: { regions: ['Dublin', 'Limerick', 'Cork'] },
       reason: 'High forecast demand detected by AI Intelligence Engine',
-      timestamp: Date.now() - 3600000,
+      timestamp: now - 3600000,
     },
     {
       type: 'adjust-keywords',
@@ -40,35 +43,63 @@ export default function Autonomy() {
         newKeywords: ['retrofit ireland 2026', 'home energy upgrade grant'],
       },
       reason: 'Moderate reward: keyword theme expansion',
-      timestamp: Date.now() - 7200000,
+      timestamp: now - 7200000,
     },
     {
       type: 'no-action',
       payload: { vetoed: true },
       reason: 'MARL council vetoed autonomous change due to high risk score',
-      timestamp: Date.now() - 14400000,
+      timestamp: now - 14400000,
     },
-  ]);
+  ];
+  if (syncCount > 1) {
+    base.unshift({
+      type: 'adjust-budget',
+      payload: { regions: ['Limerick V94', 'Galway H91'] },
+      reason: `Sync #${syncCount}: Reallocated bid budget toward high-converting SEAI grant queries`,
+      timestamp: now,
+    });
+  }
+  return base;
+};
 
-  const handleFetchHistory = async () => {
+export default function Autonomy() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now());
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
+  const [actions, setActions] = useState<CampaignActionItem[]>(() =>
+    getFallbackAutonomyActions(1),
+  );
+
+  const handleFetchHistory = async (nextSync = syncCount, isManual = false) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/autonomy/history');
-      if (res.ok && res.history) {
+      const res = await apiGet(`/api/autonomy/history?refresh=${nextSync}`);
+      if (res?.ok && res.history) {
         const list = Object.values(res.history) as CampaignActionItem[];
         if (list.length) {
           setActions(list.sort((a, b) => b.timestamp - a.timestamp));
         }
+        setDataSource('live');
+      } else {
+        setActions(getFallbackAutonomyActions(nextSync));
+        setDataSource('fallback');
       }
     } catch (err) {
-      console.error('Autonomy history fetch error', err);
+      console.warn('Autonomy history fallback:', err);
+      setActions(getFallbackAutonomyActions(nextSync));
+      setDataSource('fallback');
     } finally {
+      if (isManual) setSyncCount(nextSync);
+      setLastSyncedAt(Date.now());
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    handleFetchHistory();
+    handleFetchHistory(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const renderIcon = (type: string) => {
@@ -97,12 +128,17 @@ export default function Autonomy() {
           <h2 className="text-lg font-bold text-white mt-0.5">
             Autonomous Campaign Console & Actuator History
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={lastSyncedAt}
+            source={dataSource}
+          />
         </div>
 
         <button
-          onClick={handleFetchHistory}
+          onClick={() => handleFetchHistory(syncCount + 1, true)}
           disabled={loading}
-          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
+          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           {loading ? 'Refreshing...' : 'Fetch Autonomy Log'}

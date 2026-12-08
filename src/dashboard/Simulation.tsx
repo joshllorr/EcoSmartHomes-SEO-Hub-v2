@@ -17,6 +17,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { apiGet } from '../hooks/useApi';
+import { getRefreshDelta, SyncStatusBadge } from './suiteSyncHelper';
 
 interface SimulationData {
   timestamp: number;
@@ -32,16 +33,18 @@ interface SimulationData {
   simulatedReward: number;
 }
 
-export default function Simulation() {
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<SimulationData>({
+const getFallbackSimulation = (syncCount: number): SimulationData => {
+  const delta = getRefreshDelta(syncCount);
+  return {
     timestamp: Date.now(),
     simState: {
-      competitorAggression: 0.65,
-      cpcVolatility: -0.12,
-      backlinkGrowth: 8,
-      regionalDemandShock: 0.18,
-      serpTurbulence: 0.05,
+      competitorAggression: Number(
+        Math.max(0.4, 0.65 - delta * 0.03).toFixed(2),
+      ),
+      cpcVolatility: Number((-0.12 + delta * 0.01).toFixed(2)),
+      backlinkGrowth: 8 + delta,
+      regionalDemandShock: Number((0.18 + delta * 0.02).toFixed(2)),
+      serpTurbulence: Number(Math.max(0.02, 0.05 - delta * 0.01).toFixed(2)),
     },
     plan: [
       {
@@ -53,26 +56,43 @@ export default function Simulation() {
         reason: 'Expand high-performing Irish counties',
       },
     ],
-    longReward: 0.88,
-    simulatedReward: 0.84,
-  });
+    longReward: Number(Math.min(0.96, 0.88 + delta * 0.02).toFixed(2)),
+    simulatedReward: Number(Math.min(0.94, 0.84 + delta * 0.02).toFixed(2)),
+  };
+};
 
-  const fetchSimulation = async () => {
+export default function Simulation() {
+  const [loading, setLoading] = useState(false);
+  const [syncCount, setSyncCount] = useState(1);
+  const [dataSource, setDataSource] = useState<'live' | 'fallback'>('fallback');
+  const [data, setData] = useState<SimulationData>(() =>
+    getFallbackSimulation(1),
+  );
+
+  const fetchSimulation = async (nextSync = syncCount, isManual = false) => {
     try {
       setLoading(true);
-      const res = await apiGet('/api/simulation/latest');
-      if (res.ok && res.simState) {
+      const res = await apiGet(`/api/simulation/latest?refresh=${nextSync}`);
+      if (res?.ok && res.simState) {
         setData(res);
+        setDataSource('live');
+      } else {
+        setData(getFallbackSimulation(nextSync));
+        setDataSource('fallback');
       }
     } catch (err) {
-      console.error('Simulation fetch error', err);
+      console.warn('Simulation fetch fallback:', err);
+      setData(getFallbackSimulation(nextSync));
+      setDataSource('fallback');
     } finally {
+      if (isManual) setSyncCount(nextSync);
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchSimulation();
+    fetchSimulation(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const { simState, plan, longReward, simulatedReward, timestamp } = data;
@@ -87,12 +107,17 @@ export default function Simulation() {
           <h2 className="text-lg font-bold text-white mt-0.5">
             Autonomous Market Stress Testing & Practice Console
           </h2>
+          <SyncStatusBadge
+            syncCount={syncCount}
+            lastSyncedAt={timestamp}
+            source={dataSource}
+          />
         </div>
 
         <button
-          onClick={fetchSimulation}
+          onClick={() => fetchSimulation(syncCount + 1, true)}
           disabled={loading}
-          className="px-4 py-2 bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5"
+          className="px-4 py-2 bg-pink-600 hover:bg-pink-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           {loading ? 'Simulating...' : 'Run Market Stress Test'}

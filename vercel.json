@@ -98,6 +98,50 @@
       "destination": "/api/suite?route=orchestrator-run"
     },
     {
+      "source": "/api/status",
+      "destination": "/api/suite?route=core-status"
+    },
+    {
+      "source": "/api/seo/backlink-discovery",
+      "destination": "/api/suite?route=seo-backlink-discovery"
+    },
+    {
+      "source": "/api/seo/competitor-diff",
+      "destination": "/api/suite?route=seo-competitor-diff"
+    },
+    {
+      "source": "/api/analytics/regional-heatmap",
+      "destination": "/api/suite?route=analytics-regional-heatmap"
+    },
+    {
+      "source": "/api/marl/rollback-decision",
+      "destination": "/api/suite?route=marl-rollback-decision"
+    },
+    {
+      "source": "/api/marl/consensus-vote",
+      "destination": "/api/suite?route=marl-consensus-vote"
+    },
+    {
+      "source": "/api/autonomy/history",
+      "destination": "/api/suite?route=autonomy-history"
+    },
+    {
+      "source": "/api/fusion/history",
+      "destination": "/api/suite?route=fusion-history"
+    },
+    {
+      "source": "/api/growth/history",
+      "destination": "/api/suite?route=growth-history"
+    },
+    {
+      "source": "/api/strategy/history",
+      "destination": "/api/suite?route=strategy-history"
+    },
+    {
+      "source": "/api/simulation/latest",
+      "destination": "/api/suite?route=simulation-latest"
+    },
+    {
       "source": "/api/agents/:match*",
       "destination": "/api/agents/dispatch"
     },

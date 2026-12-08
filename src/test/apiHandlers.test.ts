@@ -558,4 +558,72 @@ describe('Vercel Serverless API Handler Contracts', () => {
     await suiteHandler(unknownRoute.req, unknownRoute.res);
     expect(unknownRoute.getStatus()).toBe(404);
   });
+
+  it('GET & POST /api/suite handles all Phase 1–14 Core Intelligence routes', async () => {
+    const getRoutes: Array<[string, (json: Record<string, unknown>) => void]> =
+      [
+        ['core-status', (j) => expect(j.backlinkCount).toBe(15)],
+        [
+          'analytics-regional-heatmap',
+          (j) => expect(Array.isArray(j.regions)).toBe(true),
+        ],
+        ['autonomy-history', (j) => expect(j.history).toBeDefined()],
+        ['fusion-history', (j) => expect(j.history).toBeDefined()],
+        ['growth-history', (j) => expect(j.history).toBeDefined()],
+        ['strategy-history', (j) => expect(j.memory).toBeDefined()],
+        ['simulation-latest', (j) => expect(j.simState).toBeDefined()],
+      ];
+
+    for (const [route, assertFn] of getRoutes) {
+      const call = createMockReqRes({
+        method: 'GET',
+        query: { route, refresh: '2' },
+      });
+      await suiteHandler(call.req, call.res);
+      expect(call.getStatus()).toBe(200);
+      expect(call.getJson().ok).toBe(true);
+      assertFn(call.getJson());
+    }
+
+    const backlinks = createMockReqRes({
+      method: 'POST',
+      query: { route: 'seo-backlink-discovery' },
+      body: { targetUrl: 'https://ecosmarthomes.ie', refresh: 2 },
+    });
+    await suiteHandler(backlinks.req, backlinks.res);
+    expect(backlinks.getStatus()).toBe(200);
+    expect((backlinks.getJson().backlinks as unknown[]).length).toBe(4);
+
+    const compDiff = createMockReqRes({
+      method: 'POST',
+      query: { route: 'seo-competitor-diff' },
+      body: {
+        competitors: ['retrofitireland.ie', 'greenhomehub.ie'],
+        refresh: 2,
+      },
+    });
+    await suiteHandler(compDiff.req, compDiff.res);
+    expect(compDiff.getStatus()).toBe(200);
+    expect((compDiff.getJson().competitors as unknown[]).length).toBe(2);
+
+    const marlRollback = createMockReqRes({
+      method: 'POST',
+      query: { route: 'marl-rollback-decision' },
+      body: { lastAction: 'content-publish', runCount: 2 },
+    });
+    await suiteHandler(marlRollback.req, marlRollback.res);
+    expect(marlRollback.getStatus()).toBe(200);
+    expect(marlRollback.getJson().marl).toBeDefined();
+
+    const marlVote = createMockReqRes({
+      method: 'POST',
+      query: { route: 'marl-consensus-vote' },
+      body: { job: { type: 'editorial' }, runCount: 2 },
+    });
+    await suiteHandler(marlVote.req, marlVote.res);
+    expect(marlVote.getStatus()).toBe(200);
+    expect(
+      (marlVote.getJson().consensus as { approved: boolean }).approved,
+    ).toBe(true);
+  });
 });
