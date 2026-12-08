@@ -39,6 +39,12 @@ export function generateTopicAwareSERP(keyword: string) {
     kwLower.includes('cavity') ||
     kwLower.includes('glazing') ||
     kwLower.includes('windows');
+  const isLimerickGrants =
+    !isSolar &&
+    !isHeatPump &&
+    !isInsulation &&
+    (kwLower.includes('limerick') || kwLower.includes('v94')) &&
+    kwLower.includes('grant');
 
   if (isSolar) {
     return {
@@ -321,6 +327,241 @@ export function generateTopicAwareSERP(keyword: string) {
           description:
             'In 2026, the SEAI provides up to €12,500 for an air-to-water or ground-source heat pump for houses (incorporating renewable heat bonuses) and up to €9,500 for apartments.',
           relevanceScore: 0.96,
+        },
+      ],
+    };
+  }
+
+  if (isInsulation) {
+    return {
+      keyword,
+      intent: 'Informational & Transactional',
+      difficulty: 31,
+      search_volume: 12900,
+      volatilityIndex: 12,
+      volatilityCategory: 'stable' as const,
+      top_results: [
+        {
+          position: 1,
+          title:
+            'SEAI Home Insulation Grants 2026 (Attic, Cavity & External Wall) | SEAI Ireland',
+          url: 'https://www.seai.ie/grants/home-energy-grants/insulation-grants/',
+          meta_description:
+            'Official SEAI insulation grant application guide: €1,500 attic, €1,700 cavity wall, and up to €8,000 external wall insulation for pre-2011 Irish homes.',
+          domain_authority: 91,
+          monthly_traffic: 152000,
+          content_type: 'Government Portal',
+          themes: [
+            'Grant Approval Before Work',
+            'MPRN Application Flow',
+            'SEAI Registered Contractors',
+          ],
+          strengths: [
+            'Official grant caps by property type',
+            'Verified registered contractor lookup',
+          ],
+          weaknesses: [
+            'Fragmented step-by-step paperwork guidance',
+            'No county-level turnaround estimates',
+          ],
+          ranking_gaps: [
+            'Lacks guided MPRN lookup and declaration of works checklist',
+            'No Limerick V94 net price calculator after €1,500–€8,000 deductions',
+          ],
+        },
+        {
+          position: 2,
+          title:
+            'Attic & Wall Insulation Grant Application Steps 2026 | Citizens Information',
+          url: 'https://www.citizensinformation.ie/en/housing/housing_grants_and_schemes/home_insulation_grants.html',
+          meta_description:
+            'How Irish homeowners apply online for SEAI insulation grants, select a registered contractor, and submit post-works BER verification.',
+          domain_authority: 84,
+          monthly_traffic: 89000,
+          content_type: 'Civic Advice Guide',
+          themes: [
+            'Eligibility Rules',
+            'Pre-2011 Homes',
+            'Post-Works BER Voucher',
+          ],
+          strengths: ['Clear eligibility prerequisites in plain English'],
+          weaknesses: ['No instant contractor availability or quote estimator'],
+          ranking_gaps: ['No fabric-first upgrade sequence calculator'],
+        },
+        {
+          position: 3,
+          title:
+            'Complete 2026 SEAI Insulation Grant Application Checklist | EcoSmartHomes',
+          url: 'https://ecosmarthomes.ie/attic-insulation-grant-ireland',
+          meta_description:
+            'Guided 4-step SEAI insulation grant workflow: choose a vetted Munster contractor, apply with your MPRN, wait for approval, and complete post-works BER.',
+          domain_authority: 65,
+          monthly_traffic: 26500,
+          content_type: 'Commercial Retrofit Hub',
+          themes: [
+            'Attic & Rafter Insulation',
+            'Limerick V94 Contractors',
+            'Zero-Paperwork Support',
+          ],
+          strengths: [
+            'Step-by-step MPRN + contractor portal handling',
+            'Local Limerick V94 turnaround in under 3 weeks',
+          ],
+          weaknesses: ['Building broader national schema authority'],
+          ranking_gaps: ['Add downloadable Declaration of Works PDF sample'],
+        },
+      ],
+      opportunities: [
+        'Warn homeowners to secure SEAI grant offer approval BEFORE scheduling attic or wall installation.',
+        'Include an MPRN preparation checklist and Declaration of Works explainer.',
+        'Show net homeowner cost for semi-detached vs detached homes across Limerick V94 & Munster.',
+      ],
+      ranking_gap_keywords: [
+        {
+          keyword: 'attic insulation grant application process 2026',
+          competitor: 'seai.ie',
+          competitorRank: 1,
+          volume: 3600,
+        },
+        {
+          keyword: 'seai cavity wall grant limerick v94',
+          competitor: 'None',
+          competitorRank: 12,
+          volume: 920,
+        },
+        {
+          keyword: 'do you need ber assessment for attic insulation grant',
+          competitor: 'citizensinformation.ie',
+          competitorRank: 2,
+          volume: 2100,
+        },
+      ],
+      recommended_outline: [
+        'H1: SEAI Attic & Wall Insulation Grant Application Process 2026',
+        'H2: 1. 2026 Grant Caps: Attic (€1,500), Cavity (€1,700) & External Wall (€8,000)',
+        'H2: 2. Eligibility Check: Pre-2011 Homes & Electricity MPRN Requirements',
+        'H2: 3. Selecting a Registered Contractor Before Applying Online',
+        'H2: 4. Waiting for Grant Offer Approval (8-Month Validity Window)',
+        'H2: 5. Installation, Declaration of Works & Post-Works BER Assessment',
+      ],
+      summary_markdown: `### Executive SERP Intelligence Summary for "${keyword}"\n\nHomeowners searching **${keyword}** are primarily concerned with avoiding costly paperwork mistakes—such as starting installation before receiving the formal **SEAI Grant Offer Letter**.\n\nBy publishing an interactive 2026 application checklist covering **MPRN lookup**, **contractor selection**, and **post-works BER voucher claims**, EcoSmartHomes can capture high-converting fabrication-first retrofit leads across Limerick V94.`,
+      features: [
+        {
+          type: 'featured_snippet',
+          title: 'What are the steps to apply for an SEAI insulation grant?',
+          description:
+            '1) Confirm your home was built before 2011 and have your MPRN ready. 2) Select an SEAI-registered contractor. 3) Apply online and wait for formal grant approval before work starts. 4) Complete works within 8 months and submit a post-works BER assessment.',
+          relevanceScore: 0.95,
+        },
+        {
+          type: 'people_also_ask',
+          title: 'People Also Ask',
+          description:
+            'How long does SEAI attic insulation grant approval take? Can you claim attic and cavity wall insulation grants together?',
+          relevanceScore: 0.9,
+        },
+      ],
+    };
+  }
+
+  if (isLimerickGrants) {
+    return {
+      keyword,
+      intent: 'Commercial & Local Intent',
+      difficulty: 29,
+      search_volume: 6400,
+      volatilityIndex: 11,
+      volatilityCategory: 'stable' as const,
+      top_results: [
+        {
+          position: 1,
+          title:
+            'SEAI Home Energy Grants & Registered One Stop Shops | SEAI Ireland',
+          url: 'https://www.seai.ie/grants/home-energy-grants/',
+          meta_description:
+            'National SEAI grant rates available across Limerick (V94) and Munster for heat pumps, solar PV, and insulation upgrades.',
+          domain_authority: 90,
+          monthly_traffic: 140000,
+          content_type: 'Government Portal',
+          themes: ['Individual Grants', 'One Stop Shop', 'Limerick Assessors'],
+          strengths: ['Official statutory authority'],
+          weaknesses: [
+            'No Limerick V94 local contractor wait-times or bundled pricing examples',
+          ],
+          ranking_gaps: [
+            'Missing Eircode V94 archetype grant calculator and local booking slots',
+          ],
+        },
+        {
+          position: 2,
+          title:
+            'Limerick V94 SEAI Grants & Retrofit Advisor Hub 2026 | EcoSmartHomes',
+          url: 'https://ecosmarthomes.ie/limerick-seai-grants-v94',
+          meta_description:
+            'Full 2026 SEAI grant bundle guide for Limerick V94 homeowners across Castletroy, Raheen, Dooradoyle, and Mungret.',
+          domain_authority: 66,
+          monthly_traffic: 29500,
+          content_type: 'Regional Retrofit Hub',
+          themes: [
+            'Limerick V94 Eircode',
+            'Upfront Grant Deduction',
+            'Munster Contractor Pool',
+          ],
+          strengths: [
+            'Hyper-local V94 neighborhood benchmarks',
+            'Live SEAI advisor calendar booking',
+          ],
+          weaknesses: ['Adding more video testimonials from V94 homeowners'],
+          ranking_gaps: ['Embed instant V94 Eircode grant bundle estimator'],
+        },
+      ],
+      opportunities: [
+        'Target Eircode V94 neighborhoods (Castletroy, Raheen, Dooradoyle, Annacotty) with localized grant cost comparisons.',
+        'Contrast Individual SEAI Grants vs One Stop Shop upfront deductions for typical V94 semi-detached homes.',
+        'Display live local SEAI advisor consultation & BER assessor availability.',
+      ],
+      ranking_gap_keywords: [
+        {
+          keyword: 'seai registered contractors limerick v94',
+          competitor: 'seai.ie',
+          competitorRank: 3,
+          volume: 1450,
+        },
+        {
+          keyword: 'one stop shop retrofit limerick cost',
+          competitor: 'None',
+          competitorRank: 11,
+          volume: 890,
+        },
+        {
+          keyword: 'ber assessor limerick v94 cost',
+          competitor: 'energyguide.ie',
+          competitorRank: 5,
+          volume: 1120,
+        },
+      ],
+      recommended_outline: [
+        'H1: SEAI Grants Limerick V94 (2026): Up to €50,000 Funding & Local Installers',
+        'H2: 1. 2026 Grant Amounts for Heat Pumps (€12,500), Solar PV (€1,800) & Insulation',
+        'H2: 2. Individual Grants vs One Stop Shop in Limerick & Clare',
+        'H2: 3. Typical V94 1990s Semi-Detached Retrofit Budget & Net Cost',
+        'H2: 4. Book Your Limerick V94 SEAI Technical Advisor Visit',
+      ],
+      summary_markdown: `### Executive SERP Intelligence Summary for "${keyword}"\n\nLocal commercial intent for **${keyword}** across Limerick V94 (Castletroy, Raheen, Dooradoyle) is high, while national directories only return generic non-local statutory pages.\n\nFeaturing live V94 installer availability, upfront grant deductions, and typical Limerick house-archetype budgets unlocks immediate top-3 local pack and organic rankings.`,
+      features: [
+        {
+          type: 'local_pack',
+          title: 'EcoSmartHomes SEAI Advisors — Limerick V94',
+          description:
+            'Registered SEAI Heat Pump, Solar PV & Insulation Coordination · Eircode V94 X2C9',
+          relevanceScore: 0.94,
+        },
+        {
+          type: 'people_also_ask',
+          title: 'People Also Ask',
+          description:
+            'Who is a registered SEAI One Stop Shop near Limerick? How much grant can I get in V94 for a 3-bed semi-detached house?',
+          relevanceScore: 0.91,
         },
       ],
     };

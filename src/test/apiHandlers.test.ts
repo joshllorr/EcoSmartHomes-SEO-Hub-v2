@@ -432,6 +432,26 @@ describe('Vercel Serverless API Handler Contracts', () => {
     expect(ok.getStatus()).toBe(200);
     expect(ok.getJson().ok).toBe(true);
     expect(ok.getJson().serp).toBeDefined();
+
+    const insulation = createMockReqRes({
+      method: 'POST',
+      body: { keyword: 'attic insulation grant application process 2026' },
+    });
+    await seoSerpAnalysisHandler(insulation.req, insulation.res);
+    expect(insulation.getStatus()).toBe(200);
+    expect(
+      (insulation.getJson().serp as { difficulty: number }).difficulty,
+    ).toBe(31);
+
+    const limerickGrants = createMockReqRes({
+      method: 'POST',
+      body: { keyword: 'SEAI grants Limerick V94' },
+    });
+    await seoSerpAnalysisHandler(limerickGrants.req, limerickGrants.res);
+    expect(limerickGrants.getStatus()).toBe(200);
+    expect(
+      (limerickGrants.getJson().serp as { difficulty: number }).difficulty,
+    ).toBe(29);
   });
 
   it('GET & POST /api/forecasting scales by horizon, recalibrates on rerun, and rejects DELETE', async () => {

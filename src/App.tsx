@@ -677,7 +677,12 @@ export default function App() {
           <SERPAnalyzerTab
             currentSerp={currentSerp}
             initialKeyword={serpKeyword}
-            onSerpAnalyzed={(serp: any) => setCurrentSerp(serp)}
+            onSerpAnalyzed={(serp: any) => {
+              setCurrentSerp(serp);
+              if (serp?.keyword && typeof serp.keyword === 'string') {
+                setSerpKeyword(serp.keyword);
+              }
+            }}
             onXPUnlock={handleXPUnlock}
             onSendToWriter={(
               outline: string[],
