@@ -65,7 +65,7 @@ jobs:
 
       - name: Update health alert issue
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
