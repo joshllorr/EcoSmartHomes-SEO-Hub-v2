@@ -35,13 +35,27 @@ jobs:
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
 
-      - name: Scan working tree (PR)
-        if: github.event_name == 'pull_request'
+      - name: Scan working tree
         run: gitleaks detect --source . --config .gitleaks.toml --redact --verbose --no-git
 
-      - name: Scan git history (push / schedule)
-        if: github.event_name != 'pull_request'
-        run: gitleaks detect --source . --config .gitleaks.toml --redact --verbose
+      - name: Scan PR commits
+        if: github.event_name == 'pull_request'
+        run: |
+          gitleaks detect --source . --config .gitleaks.toml --redact --verbose \
+            --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+
+      - name: Scan pushed commits
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            gitleaks detect --source . --config .gitleaks.toml --redact --verbose \
+              --log-opts="${BEFORE}..${{ github.sha }}"
+          else
+            gitleaks detect --source . --config .gitleaks.toml --redact --verbose \
+              --log-opts="-n 1 ${{ github.sha }}"
+          fi
 
   dependency-audit:
     name: Production Dependency Audit

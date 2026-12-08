@@ -34,10 +34,7 @@ export class FreeLlmApiClient {
       process.env.AI_BASE_URL ||
       process.env.VITE_AI_BASE_URL ||
       'http://127.0.0.1:31415/v1';
-    this.apiKey =
-      process.env.AI_KEY ||
-      process.env.VITE_AI_KEY ||
-      'freellmapi-be532d4667d197dc9ac42d43152197d369dfad7cd0c97fdc';
+    this.apiKey = process.env.AI_KEY || process.env.VITE_AI_KEY || '';
 
     // Tailored defaults mapping to validated high-availability models
     this.modelMap = {
